@@ -1,11 +1,13 @@
 """Connexion SQLAlchemy et session par requête."""
 from __future__ import annotations
 
+import os
 from collections.abc import Iterator
 from pathlib import Path
 
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+from sqlalchemy.pool import NullPool
 
 from app.config import get_settings
 
@@ -28,6 +30,10 @@ def _creer_engine(url: str):
             cur.execute('PRAGMA journal_mode=WAL')   # lectures pendant l'écriture des analyses
             cur.close()
         return eng
+    if os.environ.get('VERCEL'):
+        # Serverless (Vercel) : pas de pool gardé entre deux requêtes ; le pooler Supabase
+        # (port 6543, mode transaction) n'accepte pas les requêtes préparées côté serveur.
+        return create_engine(url, poolclass=NullPool, connect_args={'prepare_threshold': None})
     return create_engine(url, pool_pre_ping=True)
 
 

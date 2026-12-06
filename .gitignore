@@ -27,3 +27,5 @@ exemples/*
 
 # Vercel
 .vercel/
+
+.vercel

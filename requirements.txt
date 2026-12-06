@@ -1,0 +1,12 @@
+# Dépendances de la fonction Python Vercel (api/index.py). En local / Docker : backend/requirements.txt
+PyMuPDF>=1.24,<2
+openpyxl>=3.1,<4
+numpy>=1.26,<3
+opencv-python-headless>=4.10,<5
+fastapi>=0.115,<1
+python-multipart>=0.0.9
+sqlalchemy>=2.0,<3
+pydantic-settings>=2.4,<3
+pyjwt>=2.9,<3
+bcrypt>=4.2,<6
+psycopg[binary]>=3.2,<4

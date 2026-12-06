@@ -84,6 +84,35 @@ Mettre un HTTPS devant (reverse proxy ou hébergeur) avant une ouverture sur Int
 Sans Docker, on peut aussi servir `frontend/dist` directement par FastAPI après `npm run build` : une seule
 adresse, http://localhost:8000.
 
+## Vercel (démonstration) puis Supabase
+
+En ligne : https://agent-metre-gros-oeuvre.vercel.app
+
+- **Interface** : fichiers statiques compilés depuis `frontend/dist`.
+- **API** : fonction Python `api/index.py`. Les dépendances sont dans le `requirements.txt` à la racine.
+- **Configuration** : `vercel.json`. Déploiement avec `vercel deploy --prod`.
+- **Clé de session** : variable `METRE_SECRET_KEY`, définie dans le projet Vercel.
+
+Limites actuelles sur Vercel :
+
+- **Données temporaires.** Tant que la base n'est pas branchée, la base et les plans sont dans `/tmp`. Ils sont
+  effacés quand l'instance s'arrête.
+- **Pas d'OCR.** Tesseract n'existe pas sur Vercel : les plans scannés ne sont pas lus. Les PDF vectoriels sont
+  lus normalement.
+- **Taille et durée.** Un plan fait au maximum 4 Mo (limite des requêtes Vercel : 4,5 Mo). L'analyse se fait
+  pendant la requête et ne peut pas dépasser 300 s.
+
+Brancher Supabase :
+
+1. **Base de données.** Dans Vercel, définir `METRE_DATABASE_URL` avec la chaîne de connexion du pooler
+   Supabase (port 6543), au format `postgresql+psycopg://postgres.<ref>:<mot de passe>@<hôte>.pooler.supabase.com:6543/postgres`.
+   Les tables sont créées au premier appel. `app/database.py` est déjà adapté au serverless : pas de pool gardé
+   entre deux requêtes, requêtes préparées désactivées.
+2. **Fichiers.** Les plans déposés doivent aller dans Supabase Storage au lieu de `/tmp`. C'est à faire : seul
+   `app/storage.py` est à adapter.
+3. **OCR des plans scannés.** Il demande un serveur qui a Tesseract : l'image Docker de `backend/`, sur Render,
+   Railway ou un VPS.
+
 ## Configuration
 
 Variables d'environnement préfixées `METRE_` (ou fichier `backend/.env`) :
