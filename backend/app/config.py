@@ -1,0 +1,40 @@
+"""Configuration de l'API (variables d'environnement préfixées METRE_, ou fichier backend/.env)."""
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+DATA_DIR = BACKEND_DIR / 'data'
+SECRET_DEV = 'dev-uniquement-a-changer-en-production'
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=BACKEND_DIR / '.env', env_prefix='METRE_', extra='ignore')
+
+    # Base de données : SQLite en développement, PostgreSQL en production
+    # (ex. postgresql+psycopg://metre:motdepasse@db:5432/metre).
+    database_url: str = f"sqlite:///{(DATA_DIR / 'metre.db').as_posix()}"
+    # Dossier des plans déposés par les utilisateurs.
+    stockage_dir: Path = DATA_DIR / 'fichiers'
+
+    secret_key: str = SECRET_DEV
+    jeton_minutes: int = 12 * 60
+
+    # Lecture des plans : rendu OCR x2 = meilleur résultat mesuré par le benchmark
+    # (BENCHMARK_ET_PROPOSITIONS.txt de la V14 : 100 % des tableaux scannés, 96 % des repères).
+    ocr_zoom: float = 2.0
+    analyses_paralleles: int = 2
+    # Tests : exécuter l'analyse dans la requête au lieu d'une tâche de fond.
+    analyse_synchrone: bool = False
+
+    taille_max_fichier_mo: int = 200
+    fichiers_max_par_projet: int = 500
+    cors_origines: list[str] = ['http://localhost:5173', 'http://127.0.0.1:5173']
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

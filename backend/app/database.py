@@ -1,0 +1,43 @@
+"""Connexion SQLAlchemy et session par requête."""
+from __future__ import annotations
+
+from collections.abc import Iterator
+from pathlib import Path
+
+from sqlalchemy import create_engine, event
+from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+
+from app.config import get_settings
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+def _creer_engine(url: str):
+    if url.startswith('sqlite'):
+        chemin = url.split('///', 1)[-1]
+        if chemin and chemin != ':memory:':
+            Path(chemin).parent.mkdir(parents=True, exist_ok=True)
+        eng = create_engine(url, connect_args={'check_same_thread': False})
+
+        @event.listens_for(eng, 'connect')
+        def _sqlite_pragmas(conn, _record):
+            cur = conn.cursor()
+            cur.execute('PRAGMA foreign_keys=ON')
+            cur.execute('PRAGMA journal_mode=WAL')   # lectures pendant l'écriture des analyses
+            cur.close()
+        return eng
+    return create_engine(url, pool_pre_ping=True)
+
+
+engine = _creer_engine(get_settings().database_url)
+SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+
+
+def get_db() -> Iterator[Session]:
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()

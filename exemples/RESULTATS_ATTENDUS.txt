@@ -1,0 +1,21 @@
+RESULTATS ATTENDUS - DOSSIER BET D'ESSAI (donnees fictives)
+
+Semelles (nombre compte sur le plan de fondations x A x B x H) :
+  S1 :  6 x 1.40 x 1.40 x 0.35 = 4.116 m3
+  S2 :  6 x 1.60 x 1.60 x 0.40 = 6.144 m3
+  S3 :  2 x 1.20 x 1.20 x 0.30 = 0.864 m3
+  S4 :  2 x 1.80 x 1.80 x 0.45 = 2.916 m3
+  TOTAL beton semelles : 14.040 m3
+
+Acier HA (« Poids total des aciers », planche 04) : 2457 kg
+
+Sections et armatures lues comme indices (non metres) :
+  LG1 25x40, PT1 25x50, P1 25x25, 3T14, 4T12, 8T12, 9T12, 7T10, 10T14, 6T10
+
+Remarques :
+- Importer UN SEUL des deux PDF a la fois : avec les deux, il y a deux plans de
+  fondations et le comptage est volontairement bloque (« PLUSIEURS PLANS »).
+- PLANS_TEST_SCANNE.pdf est lu par OCR (Tesseract) : les dimensions et le comptage
+  sont marques « OCR incertain » et le volume n'est pas facture automatiquement.
+- Les longueurs de longrines, poutres, hauteurs de poteaux, surfaces de dalle, etc.
+  ne sont pas mesurees par le logiciel : elles se saisissent dans le metre assiste.

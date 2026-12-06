@@ -1,0 +1,50 @@
+# Déploiement complet : PostgreSQL + API (avec OCR) + interface web servie par nginx.
+#   copier .env.example en .env, renseigner les secrets, puis :  docker compose up -d --build
+#   → http://localhost:8080
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: metre
+      POSTGRES_USER: metre
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Renseignez POSTGRES_PASSWORD dans .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U metre -d metre"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      METRE_DATABASE_URL: postgresql+psycopg://metre:${POSTGRES_PASSWORD}@db:5432/metre
+      METRE_SECRET_KEY: ${METRE_SECRET_KEY:?Renseignez METRE_SECRET_KEY dans .env (32 caractères minimum)}
+      METRE_ANALYSES_PARALLELES: ${METRE_ANALYSES_PARALLELES:-2}
+      METRE_TAILLE_MAX_FICHIER_MO: ${METRE_TAILLE_MAX_FICHIER_MO:-200}
+    volumes:
+      - fichiers:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/sante')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${PORT_WEB:-8080}:80"
+
+volumes:
+  pgdata:
+  fichiers:
