@@ -52,6 +52,9 @@ input, select, textarea {
 input:focus, select:focus { outline: 2px solid #9cc0ea; border-color: var(--primaire); }
 input.num { text-align: right; font-variant-numeric: tabular-nums; }
 input.invalide { border-color: var(--danger); background: var(--erreur-fond); }
+input.a-confirmer { border-color: var(--attention); background: var(--attention-fond); }
+input.a-confirmer::placeholder { color: var(--attention); }
+.btn-confirmer { margin-top: 0.25rem; width: 100%; white-space: nowrap; }
 label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; color: var(--muted); }
 label.case { flex-direction: row; align-items: center; gap: 0.4rem; color: var(--texte); }
 label.case input { width: auto; }

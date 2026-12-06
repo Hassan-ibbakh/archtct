@@ -157,6 +157,16 @@ export default function Metre({ projetId }: { projetId: number }) {
             </summary>
             <p className="muted"><small>{c.aide}</small></p>
             {indices[c.cle] && <p className="indice"><small>Lu sur les plans : {indices[c.cle]}</small></p>}
+            {(() => {
+              const n = lignes.filter((l) => l.nombre_lu && !(l.nombre ?? '').trim()).length
+              return n > 0 && (
+                <div className="alerte">
+                  {n} nombre(s) compté(s) sur un plan scanné à confirmer. La lecture d'un scan peut oublier ou ajouter un
+                  repère : vérifiez chaque nombre sur le plan, puis cliquez « Confirmer » ou saisissez le bon nombre.
+                  Ces lignes n'entrent pas dans le calcul tant qu'elles ne sont pas confirmées.
+                </div>
+              )
+            })()}
             <TableEditable colonnes={c.colonnes} lignes={lignes} erreurs={erreursParCategorie[c.titre] ?? erreursParCategorie[c.cle]}
               onChange={(l) => changer({ [c.cle]: l })} />
           </details>

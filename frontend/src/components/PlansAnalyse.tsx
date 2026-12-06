@@ -227,7 +227,7 @@ function Resultats({ r, docs, ouvrir }: { r: ResultatAnalyse; docs: DocumentPlan
               <tr key={i}>
                 <td><strong>{s.repere}</strong></td>
                 <td className="num">{quantite(s.a)}</td><td className="num">{quantite(s.b)}</td><td className="num">{quantite(s.h)}</td>
-                <td className="num">{s.nombre ?? (s.comptage_graphique != null ? `${s.comptage_graphique} (compté)` : '—')}</td>
+                <td className="num">{s.nombre ?? (s.comptage_graphique != null ? `${s.comptage_graphique} (${s.comptage_lecture === 'OCR' ? 'compté sur scan, à confirmer' : 'compté'})` : '—')}</td>
                 <td className="num">{quantite(s.volume_total ?? s.volume_indicatif)}</td>
                 <td><small>{s.statut}</small></td>
                 <td><small>{s.source}</small></td>

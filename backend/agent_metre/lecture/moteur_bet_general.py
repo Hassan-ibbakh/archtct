@@ -132,8 +132,11 @@ def nomenclature_semelles(page, fichier, page_num, all_words=None):
     return list(unique.values())
 
 
-def reperes_plan_fondations(page, fichier, page_num, all_words=None):
-    """Distinct printed labels on one foundation drawing, NEVER a certified count."""
+def reperes_plan_fondations(page, fichier, page_num, all_words=None, lecture='VECTORIEL'):
+    """Distinct printed labels on one foundation drawing, NEVER a certified count.
+
+    `lecture` : 'VECTORIEL' (texte du PDF) ou 'OCR' (plan scanné, comptage à confirmer).
+    """
     words=all_words if all_words is not None else _words(page)
     by_rep=defaultdict(list)
     for word in words:
@@ -143,7 +146,7 @@ def reperes_plan_fondations(page, fichier, page_num, all_words=None):
         if any(abs(point[0]-p[0])<4 and abs(point[1]-p[1])<4 for p in by_rep[rep]):continue
         by_rep[rep].append(point)
     return [{'repere':rep,'occurrences':len(points),'fichier':fichier,'page':page_num,
-             'centres':points,'type':'REPERES_GRAPHIQUES_NON_VALIDES'}
+             'centres':points,'type':'REPERES_GRAPHIQUES_NON_VALIDES','lecture':lecture}
             for rep,points in sorted(by_rep.items())]
 
 
@@ -195,6 +198,8 @@ def rapprocher_semelles(nomenclatures, positions):
             continue
         datum=rows[0]; hits=[p for p in positions if p['repere']==rep]
         occurrences=hits[0]['occurrences'] if unique_plan and len(hits)==1 else None
+        # Comptage lu par OCR sur un plan scanné : proposé, jamais repris sans confirmation.
+        comptage_ocr=occurrences is not None and hits[0].get('lecture')=='OCR'
         if not by_page:
             status='AUCUN REPERE LU SUR UN PLAN DE FONDATIONS : COMPTAGE IMPOSSIBLE'
         elif not unique_plan:
@@ -203,6 +208,8 @@ def rapprocher_semelles(nomenclatures, positions):
             status='AUCUNE OCCURRENCE SUR PLAN FONDATION'
         elif datum['h'] is None:
             status='EPAISSEUR VARIABLE : VOLUME INDETERMINE'
+        elif comptage_ocr:
+            status='OCR INCERTAIN : NOMBRE A CONFIRMER'
         elif datum['lecture']!='TEXTE_VECTORIEL_POSITIONNEL':
             status='OCR INCERTAIN : COMPTAGE A VERIFIER'
         else:
@@ -210,9 +217,10 @@ def rapprocher_semelles(nomenclatures, positions):
         # OCR errors can create plausible but incorrect bar/footing sizes.
         # We show the raw candidates, but do not bill volumes inferred solely
         # from scan OCR as if they were trustworthy.
-        vol=round(occurrences*datum['a']*datum['b']*datum['h'],4) if (occurrences is not None and datum['h'] is not None and datum['lecture']=='TEXTE_VECTORIEL_POSITIONNEL') else None
+        vol=round(occurrences*datum['a']*datum['b']*datum['h'],4) if (occurrences is not None and datum['h'] is not None and datum['lecture']=='TEXTE_VECTORIEL_POSITIONNEL' and not comptage_ocr) else None
         source='; '.join(sorted(set(f"{r['fichier']} p.{r['page']}" for r in rows+hits)))
         out.append({'repere':rep,'a':datum['a'],'b':datum['b'],'h':datum['h'],
                     'nombre':None,'volume_total':None,'comptage_graphique':occurrences,
+                    'comptage_lecture':'OCR' if comptage_ocr else ('VECTORIEL' if occurrences is not None else None),
                     'volume_indicatif':vol,'statut':status,'source':source,'preuve':datum['preuve']})
     return out

@@ -63,6 +63,7 @@ export interface SemelleLue {
   h: number | null
   nombre?: number | null
   comptage_graphique?: number | null
+  comptage_lecture?: 'OCR' | 'VECTORIEL' | null
   volume_indicatif?: number | null
   volume_total?: number | null
   statut: string

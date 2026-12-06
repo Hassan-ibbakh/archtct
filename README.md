@@ -50,8 +50,10 @@ Lancement : double-cliquer sur **`DEMARRER_DEV.cmd`**. Il ouvre l'API sur http:/
 interactive : http://localhost:8000/api/docs) et l'interface sur http://localhost:5173.
 
 À la première ouverture, créez un compte entreprise. Un essai rapide : créer un projet, déposer
-`exemples/PLANS_TEST_SCANNE.pdf`, lancer l'analyse, puis dans « Métré assisté » cliquer sur « Reprendre les semelles
-lues sur les plans ». Le résultat attendu est 14,04 m³ de béton de semelles (voir `exemples/RESULTATS_ATTENDUS.txt`).
+`exemples/PLANS_TEST_VECTORIEL.pdf`, lancer l'analyse, puis dans « Métré assisté » cliquer sur « Reprendre les
+semelles lues sur les plans ». Le résultat attendu est 14,04 m³ de béton de semelles (voir
+`exemples/RESULTATS_ATTENDUS.txt`). Avec `exemples/PLANS_TEST_SCANNE.pdf`, les nombres sont proposés et il faut les
+confirmer ligne par ligne (voir « Plans scannés » ci-dessous).
 
 ## Tests
 
@@ -124,6 +126,34 @@ Limites sur Vercel :
 - **Dépôts abandonnés.** Un dépôt commencé puis abandonné (lien signé utilisé sans confirmation) laisse un
   fichier orphelin dans le bucket.
 
+## Plans scannés
+
+Un plan scanné est lu par OCR (Tesseract), en trois étapes :
+
+1. **Premier passage** sur la page entière, avec un agrandissement adapté à la taille des caractères.
+2. **Relecture ciblée des repères** sur les plans de fondations (`relire_reperes`). Les traits du dessin sont
+   effacés, les petits groupes de lettres de la taille d'un repère sont isolés, puis chacun est relu seul. Un seul
+   appel Tesseract lit tous les groupes. Les confusions « 1 » lu « l », « I » ou « | » ne sont corrigées que dans
+   ces groupes isolés.
+3. **Filtre par le tableau des semelles.** Un repère lu sur le scan mais absent du tableau (S35, S64…) est une
+   erreur de lecture : il est écarté du comptage et signalé dans l'avertissement de la page.
+
+Un nombre compté sur un scan n'est **jamais pré-rempli** dans le métré. La ligne affiche « lu : 6 ? » et un bouton
+« Confirmer ». Tant que le métreur n'a pas confirmé ou corrigé ce nombre, la ligne n'entre pas dans le calcul et le
+total ne s'affiche pas. Les nombres lus sur un PDF vectoriel restent pré-remplis, comme avant.
+
+Mesures sur ce PC (Tesseract 5.4), en repères de semelles retrouvés sur le plan :
+
+| Plan | Avant | Après |
+|---|---|---|
+| Plan d'essai scanné (200 dpi) | 12/16 | 16/16 |
+| LOT 35 scanné à 300 dpi | 11/18 | 16/18 |
+| LOT 35 scanné à 200 dpi | 8/18, plus un faux repère | 15/18, sans faux repère |
+
+Ces scans sont propres, fabriqués à partir des PDF. Un vrai scan (rotation, taches, tampons) reste à tester.
+
+Description détaillée, mesures en ligne et limites : [docs/AMELIORATIONS_OCR.md](docs/AMELIORATIONS_OCR.md).
+
 ## Configuration
 
 Variables d'environnement préfixées `METRE_` (ou fichier `backend/.env`) :
@@ -161,4 +191,5 @@ Variables d'environnement préfixées `METRE_` (ou fichier `backend/.env`) :
 - **Pas de migrations.** Les tables sont créées au démarrage. Ajouter Alembic avant la première évolution du
   schéma en production.
 - **Comptages indicatifs.** Les comptages de repères restent à vérifier par le métreur, comme dans la version
-  bureau.
+  bureau. Sur un scan, ils doivent en plus être confirmés ligne par ligne. Un repère posé sur des hachures est
+  souvent manqué.

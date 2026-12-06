@@ -15,7 +15,9 @@ Sections et armatures lues comme indices (non metres) :
 Remarques :
 - Importer UN SEUL des deux PDF a la fois : avec les deux, il y a deux plans de
   fondations et le comptage est volontairement bloque (« PLUSIEURS PLANS »).
-- PLANS_TEST_SCANNE.pdf est lu par OCR (Tesseract) : les dimensions et le comptage
-  sont marques « OCR incertain » et le volume n'est pas facture automatiquement.
+- PLANS_TEST_SCANNE.pdf est lu par OCR (Tesseract). Les memes nombres sont comptes
+  (S1 6, S2 6, S3 2, S4 2), mais ils ne sont pas pre-remplis : dans le metre assiste,
+  chaque ligne affiche « lu : 6 ? » et un bouton « Confirmer ». Apres confirmation des
+  4 lignes, le total est le meme : 14.040 m3.
 - Les longueurs de longrines, poutres, hauteurs de poteaux, surfaces de dalle, etc.
   ne sont pas mesurees par le logiciel : elles se saisissent dans le metre assiste.

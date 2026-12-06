@@ -114,10 +114,8 @@ def _mesure_lecture(boxes):
     return len(hauteurs), (hauteurs[len(hauteurs) // 2] if hauteurs else 0)
 
 
-def _zoom_relecture(page, zoom, hauteur):
-    """Zoom de relecture, borné par la mémoire et par la résolution réelle du scan."""
-    facteur = HAUTEUR_CIBLE_PX / hauteur if hauteur >= 3 else 3.0
-    cible = zoom * min(max(facteur, 1.5), 4.0)
+def _zoom_plafond(page):
+    """Zoom maximal utile : borné par la mémoire et par la résolution réelle du scan."""
     surface = page.rect.width * page.rect.height
     plafond = (PIXELS_MAX / surface) ** 0.5
     try:
@@ -127,7 +125,186 @@ def _zoom_relecture(page, zoom, hauteur):
     if largeur_image:
         # Au-delà de 2x la résolution du scan, l'agrandissement n'apporte plus d'information.
         plafond = min(plafond, 2 * largeur_image / page.rect.width)
-    return min(cible, plafond, ZOOM_MAX)
+    return min(plafond, ZOOM_MAX)
+
+
+def _zoom_relecture(page, zoom, hauteur):
+    """Zoom de relecture d'une page dont les caractères lus mesurent `hauteur` px au zoom donné."""
+    facteur = HAUTEUR_CIBLE_PX / hauteur if hauteur >= 3 else 3.0
+    return min(zoom * min(max(facteur, 1.5), 4.0), _zoom_plafond(page))
+
+
+# ---------------------------------------------------------------------------
+# Relecture ciblée des repères d'un plan scanné.
+#
+# Sur un plan, Tesseract lit mal les repères (S1, S12…) : ils sont courts, souvent posés
+# sur un trait ou collés à un trait du dessin, et « 1 » est lu « l » ou « I ».
+# La relecture efface les traits longs, isole les petits groupes de lettres de la taille
+# d'un repère (regroupées lettre par lettre, pour ne pas les souder à un texte vertical ou
+# à une hachure voisine), puis relit chaque groupe seul, tous en un appel Tesseract.
+# Seuls ces groupes isolés bénéficient de la correction l/I/| -> 1 : un « SI » dans une
+# phrase de note n'est jamais isolé.
+# Réglages choisis par balayage sur LOT 35 (scans 200 et 300 dpi) et le plan d'essai scanné.
+# ---------------------------------------------------------------------------
+GLYPHE_CIBLE_PX = 26                     # hauteur des repères (boîte Tesseract) pour la relecture
+_MOT_REPERE = re.compile(r'^[Ss$][\dlI|]{1,2}$')
+_BORDS_PARASITES = re.compile(r'^[^A-Za-z0-9$]+|[^A-Za-z0-9|]+$')   # restes de traits : — = > » _
+GROUPES_PAR_PASSE = 400
+GROUPE_H = (0.55, 1.6)                   # hauteur d'un groupe, en multiples de la hauteur des repères
+GROUPE_L = (0.8, 4.0)                    # largeur : de « S1 » à « SE12 »
+
+
+def _hauteur_reperes(boxes):
+    """Hauteur des repères lus au premier passage (même unité que les boîtes), sinon des nombres."""
+    h = sorted(b['y1'] - b['y0'] for b in boxes if _MOT_REPERE.fullmatch(b['text']))
+    if h:
+        return h[len(h) // 2]
+    return _mesure_lecture(boxes)[1]
+
+
+def _lire_groupe(texte):
+    """Texte relu d'un groupe isolé -> repère canonique (S1, SE3…) ou None."""
+    t = _BORDS_PARASITES.sub('', texte.replace(' ', ''))
+    t = corriger_mot_ocr(t)
+    m = re.fullmatch(r'([Ss])([Ee]?)[-.]?([\dlI|]{1,2})', t)
+    if not m:
+        return None
+    chiffres = re.sub(r'[lI|]', '1', m.group(3))
+    return f'S{m.group(2).upper()}{chiffres}'
+
+
+def _mots_par_lettres(texte, h):
+    """Boîtes (x, y, largeur, hauteur) des mots d'une image binaire, lettre par lettre.
+
+    Deux lettres sont du même mot si elles ont une hauteur voisine, se recouvrent verticalement
+    et sont séparées horizontalement de moins d'une demi-lettre. Contrairement à une dilatation,
+    un repère n'est pas fusionné avec un texte vertical, une hachure ou un trait qui le touche.
+    """
+    n, _, stats, _ = cv2.connectedComponentsWithStats(texte, 8)
+    lettres = sorted((tuple(int(v) for v in stats[i, :4]) for i in range(1, n)
+                      if 0.4 * h <= stats[i, 3] <= GROUPE_H[1] * h and stats[i, 2] <= GROUPE_L[1] * h
+                      and stats[i, 4] >= 0.03 * h * h), key=lambda c: c[0])
+    mots, ouverts = [], []   # mot : [x0, y0, x1, y1, hauteur de la première lettre]
+    for x, y, w, hh in lettres:
+        # Lettres triées de gauche à droite : seuls les mots finissant près de x peuvent continuer.
+        ouverts = [m for m in ouverts if x - m[2] <= 0.5 * h]
+        for m in ouverts:
+            recouvrement = min(m[3], y + hh) - max(m[1], y)
+            if (x - m[2] >= -0.15 * h and 0.6 <= hh / m[4] <= 1.6
+                    and recouvrement >= 0.6 * min(hh, m[3] - m[1])):
+                m[0], m[1], m[2], m[3] = min(m[0], x), min(m[1], y), max(m[2], x + w), max(m[3], y + hh)
+                break
+        else:
+            m = [x, y, x + w, y + hh, hh]
+            mots.append(m)
+            ouverts.append(m)
+    return [(x0, y0, x1 - x0, y1 - y0) for x0, y0, x1, y1, _ in mots]
+
+
+def _reperes_image(gris, h, exe):
+    """Repères relus sur une image en niveaux de gris où les majuscules mesurent environ h px.
+
+    Retourne des boîtes de mots en pixels de cette image.
+    """
+    bw = cv2.threshold(gris, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)[1]
+    # 1. Effacer les traits du dessin : tout segment horizontal ou vertical plus long qu'un repère.
+    long_ = max(15, int(2.5 * h))
+    traits = cv2.bitwise_or(
+        cv2.morphologyEx(bw, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (long_, 1))),
+        cv2.morphologyEx(bw, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (1, long_))))
+    texte = cv2.subtract(bw, traits)
+    # Image relue par Tesseract : le scan d'origine, traits blanchis (lettres intactes ailleurs).
+    lecture = gris.copy()
+    lecture[cv2.dilate(traits, np.ones((3, 3), np.uint8)) > 0] = 255
+    # 2. Groupes de caractères. Lettres coupées par un trait recollées, puis lettres voisines de même
+    #    hauteur et alignées réunies en mots. Sert à trouver les groupes, pas à les lire.
+    ep = max(3, int(h * 0.25))
+    texte = cv2.bitwise_or(
+        cv2.morphologyEx(texte, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (1, ep))),
+        cv2.morphologyEx(texte, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (ep, 1))))
+    groupes = [g for g in _mots_par_lettres(texte, h)
+               if GROUPE_H[0] * h <= g[3] <= GROUPE_H[1] * h and GROUPE_L[0] * h <= g[2] <= GROUPE_L[1] * h]
+    # 3. Relecture : chaque groupe est une petite image lue seule (mode « une ligne »),
+    #    toutes en un seul appel Tesseract (liste de fichiers : un démarrage pour tout le lot).
+    trouves = []
+    marge = max(4, int(h * 0.6))
+    for debut in range(0, len(groupes), GROUPES_PAR_PASSE):
+        lot = groupes[debut:debut + GROUPES_PAR_PASSE]
+        with tempfile.TemporaryDirectory() as work:
+            chemins = []
+            for k, (x, y, w, hh) in enumerate(lot):
+                case = cv2.copyMakeBorder(lecture[y:y + hh, x:x + w], marge, marge, marge, marge,
+                                          cv2.BORDER_CONSTANT, value=255)
+                chemin = Path(work) / f'{k:04d}.png'
+                cv2.imwrite(str(chemin), case)
+                chemins.append(str(chemin))
+            liste = Path(work) / 'liste.txt'
+            liste.write_text('\n'.join(chemins) + '\n', encoding='utf-8')
+            proc = subprocess.run([exe, str(liste), 'stdout', '-l', 'fra+eng', '--psm', '7', 'tsv'],
+                                  capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=300)
+        if proc.returncode:
+            continue
+        lus = defaultdict(list)
+        for row in csv.DictReader(io.StringIO(proc.stdout), delimiter='\t'):
+            if row.get('level') != '5' or not row.get('text', '').strip():
+                continue
+            try:
+                lus[int(row['page_num']) - 1].append((int(row['left']), row['text'].strip()))
+            except (ValueError, KeyError):
+                continue
+        for k, mots_lus in lus.items():
+            if not 0 <= k < len(lot):
+                continue
+            rep = _lire_groupe(''.join(t for _, t in sorted(mots_lus)))
+            if rep:
+                x, y, w, hh = lot[k]
+                trouves.append({'text': rep, 'x': x + w / 2, 'y': y + hh / 2,
+                                'x0': x, 'y0': y, 'x1': x + w, 'y1': y + hh})
+    return trouves
+
+
+def _gris(pix):
+    image = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, pix.n)
+    return cv2.cvtColor(image, cv2.COLOR_RGB2GRAY) if pix.n >= 3 else image.copy()
+
+
+def relire_reperes(path, page_number, exe, boxes):
+    """Relecture ciblée des repères d'un plan scanné (PDF ou image).
+
+    `boxes` : mots du premier passage OCR, dans l'unité de la page (points PDF, pixels d'image).
+    Retourne des boîtes de mots dans la même unité, texte déjà ramené à la forme canonique.
+    """
+    if not exe or not boxes:
+        return []
+    hauteur = _hauteur_reperes(boxes)
+    if not hauteur:
+        return []
+    suffix = Path(path).suffix.lower()
+    if suffix == '.pdf':
+        with fitz.open(path) as pdf:
+            page = pdf[page_number]
+            zoom = min(max(GLYPHE_CIBLE_PX / hauteur, 1.0), _zoom_plafond(page))
+            gris = _gris(page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False))
+    elif suffix in IMAGES:
+        brut = cv2.imdecode(np.fromfile(str(path), dtype=np.uint8), cv2.IMREAD_GRAYSCALE)
+        if brut is None:
+            return []
+        zoom = min(max(GLYPHE_CIBLE_PX / hauteur, 1.0), 4.0, (PIXELS_MAX / brut.size) ** 0.5)
+        gris = cv2.resize(brut, None, fx=zoom, fy=zoom, interpolation=cv2.INTER_CUBIC) if zoom > 1 else brut
+    else:
+        return []
+    trouves = _reperes_image(gris, hauteur * zoom, exe)
+    for b in trouves:
+        for k in ('x', 'y', 'x0', 'y0', 'x1', 'y1'):
+            b[k] /= zoom
+    return trouves
+
+
+def fusionner_reperes(premier, relus, distance=6):
+    """Mots du premier passage + repères relus. À un même endroit, la relecture remplace le premier passage."""
+    garde = [w for w in premier
+             if not any(abs(w['x'] - r['x']) < distance and abs(w['y'] - r['y']) < distance for r in relus)]
+    return garde + relus
 
 
 def read_page(path, page_number, exe, word_boxes=None):
@@ -179,6 +356,35 @@ def classify(text):
     return 'NON_CLASSE'
 
 
+def filtrer_reperes_scannes(reperes, nomenclatures, pages):
+    """Écarte des repères lus par OCR ceux qui ne figurent pas dans le tableau des semelles.
+
+    Modifie `reperes` sur place et signale l'écart sur la page concernée ; retourne les repères
+    écartés. Sans tableau lu, rien n'est écarté. Les plans vectoriels ne sont jamais filtrés :
+    un repère sans dimensions y est une vraie lacune du dossier, signalée par l'audit.
+    """
+    connus = {r['repere'] for r in nomenclatures}
+    if not connus:
+        return []
+    ecartes = [r for r in reperes if r.get('lecture') == 'OCR' and r['repere'] not in connus]
+    if not ecartes:
+        return []
+    reperes[:] = [r for r in reperes if r not in ecartes]
+    par_page = defaultdict(list)
+    for r in ecartes:
+        par_page[(r['fichier'], r['page'])].append(f"{r['repere']} ({r['occurrences']})")
+    for page in pages:
+        liste = par_page.get((page['fichier'], page['page']))
+        if not liste:
+            continue
+        gardes = [x for x in page['reperes'].split(', ')
+                  if x and x.split(' ')[0] not in {e['repere'] for e in ecartes}]
+        page['reperes'] = ', '.join(gardes)
+        note = 'Repères écartés du comptage (absents du tableau des semelles lu) : ' + ', '.join(liste)
+        page['avertissement'] = '; '.join(x for x in (page['avertissement'], note) if x)
+    return ecartes
+
+
 def analyse(paths, progress=None, stop=None):
     """Collect ALL pages, keep evidence and uncertainty. No inferred semelle counts."""
     pages = []
@@ -228,8 +434,12 @@ def analyse(paths, progress=None, stop=None):
                             for row in general['semelles']:
                                 row['lecture']='OCR_POSITIONNEL_INCERTAIN'
                         elif general['type']=='PLAN_FONDATIONS':
+                            # Relecture ciblée des repères (traits effacés, groupes isolés).
+                            relus = relire_reperes(p, i, exe, ocr_word_boxes)
+                            mots = fusionner_reperes(ocr_word_boxes, relus,
+                                                     max(3, .8 * _hauteur_reperes(ocr_word_boxes)))
                             general['reperes'].extend(reperes_plan_fondations(
-                                virtual_page,Path(p).name,i+1,ocr_word_boxes))
+                                virtual_page,Path(p).name,i+1,mots,lecture='OCR'))
                 category = general['type']
                 # Generic inventory of readable sections and steel marks.
                 # A notation is NOT a metre, bar length, net section nor billable quantity.
@@ -262,6 +472,9 @@ def analyse(paths, progress=None, stop=None):
                         if cell['repere'] and cell['dims']:
                             candidates[cell['repere']].append({'dims':cell['dims'],'fichier':Path(p).name,'page':i+1,'extrait':'Cellules OCR: '+repr(cell['cellules'])})
                 reps = Counter(normalize(m.group(0)) for m in LABEL.finditer(txt))
+                if source == 'OCR' and category == 'PLAN_FONDATIONS' and general['reperes']:
+                    # Plan scanné : le comptage affiché est celui de la lecture par position.
+                    reps = Counter({r['repere']: r['occurrences'] for r in general['reperes']})
                 # For nomenclatures, OCR occurrences are not structural objects.
                 for line in txt.splitlines():
                     match = DIMS.search(line)
@@ -291,19 +504,25 @@ def analyse(paths, progress=None, stop=None):
             status = 'CONFLIT DE DIMENSIONS'
         count = None
         volume = None
+        lecture_nombre = None
         pos_items = explicit_by_rep.get(rep, [])
         if pos_items:
             unique_positions = {(p['nombre'],p['a'],p['b'],p['h']) for p in pos_items}
             if len(unique_positions) == 1 and len(unique) == 1:
                 count = pos_items[0]['nombre']
                 volume = round(count * dims[0] * dims[1] * dims[2],4)
-                status = 'VOLUME PROVISOIRE : NOMBRE EXPLICITE OCR — À VÉRIFIER'
+                lecture_nombre = 'OCR' if any(p.get('lecture') == 'OCR' for p in pos_items) else 'VECTORIEL'
+                status = ('VOLUME PROVISOIRE : NOMBRE EXPLICITE OCR — À CONFIRMER' if lecture_nombre == 'OCR'
+                          else 'VOLUME PROVISOIRE : NOMBRE EXPLICITE — À VÉRIFIER')
             else:
                 status = 'CONFLIT ENTRE LIGNES DE QUANTITÉS'
         semelles.append({'repere':rep, 'a':dims[0],'b':dims[1],'h':dims[2],
-                         'nombre':count,'volume_total':volume,'statut':status,
+                         'nombre':count,'nombre_lecture':lecture_nombre,'volume_total':volume,'statut':status,
                          'source':'; '.join(f"{r['fichier']} page {r['page']}" for r in matches),
                          'preuve':matches[0]['extrait']})
+    # Plan scanné : un repère absent du tableau des semelles est une lecture fausse (S35, S64…),
+    # pas un ouvrage. Il est écarté du comptage mais reste signalé sur sa page.
+    reperes_ecartes = filtrer_reperes_scannes(reperes_graphiques, nomenclatures_generales, pages)
     # Link schedule dimensions with plan-label occurrences. A graphical count is
     # explicitly indicative, never a quantity validated for execution.
     general = rapprocher_semelles(nomenclatures_generales, reperes_graphiques)
@@ -317,7 +536,7 @@ def analyse(paths, progress=None, stop=None):
             semelles[byrep[row['repere']]] = row
     return {'pages':pages,'semelles':semelles,'cellules':cellules,'fichiers':len(paths),
             'tableaux_generaux':tableaux_generaux,'nomenclatures_generales':nomenclatures_generales,
-            'reperes_graphiques':reperes_graphiques,'semelles_general':general,
+            'reperes_graphiques':reperes_graphiques,'reperes_ecartes':reperes_ecartes,'semelles_general':general,
             'quantites_explicites':quantites_explicites,'positions_explicites':positions_explicites,
             'ocr_disponible':bool(exe),'indices_techniques':indices_techniques}
 

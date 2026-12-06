@@ -130,6 +130,10 @@ CATEGORIES = {
 ORDRE_CATEGORIES = ['semelles', 'longrines', 'poteaux', 'poutres', 'dalles', 'voiles',
                     'escaliers', 'aciers', 'reseaux', 'regards', 'terrassements']
 
+# Champs conservés sur une ligne sans être des colonnes de saisie ni entrer dans le calcul.
+# nombre_lu : nombre compté par OCR sur un plan scanné, proposé au métreur qui doit le confirmer.
+CHAMPS_INFORMATIFS = {'semelles': ('nombre_lu',)}
+
 # Paramètres généraux : (clé, libellé, type, exemple affiché seulement en aide)
 PARAMETRES = [
     ('fouille_profondeur_semelles', 'Profondeur des fouilles en puits sous semelles (m)', 'num', 'ex. 1,20 (TN → fond de fouille)'),
@@ -184,7 +188,7 @@ def normaliser(data):
     for cat in ORDRE_CATEGORIES:
         rows = data.get(cat)
         if isinstance(rows, list):
-            cles = {c[0] for c in CATEGORIES[cat]['colonnes']}
+            cles = {c[0] for c in CATEGORIES[cat]['colonnes']} | set(CHAMPS_INFORMATIFS.get(cat, ()))
             out[cat] = [{k: ('' if v is None else str(v)) for k, v in r.items() if k in cles}
                         for r in rows[:5000] if isinstance(r, dict)]
     return out
@@ -236,6 +240,8 @@ def _lire_ligne(cat, row):
             if x < 0:
                 raise LigneInvalide(f'{label} négatif')
         elif x is None:
+            if key == 'nombre' and _texte(row.get('nombre_lu')):
+                raise LigneInvalide(f"{label} à confirmer (lu sur le plan scanné : {_texte(row.get('nombre_lu'))})")
             raise LigneInvalide(f'{label} manquant')
         elif kind == 'int':
             if x < 1 or not float(x).is_integer():
@@ -259,7 +265,7 @@ def _lire_ligne(cat, row):
 
 
 def _ligne_vide(row):
-    return not any(_texte(v) for v in row.values())
+    return not any(_texte(v) for k, v in row.items() if k != 'nombre_lu')
 
 
 def _f(x, d=3):
@@ -506,6 +512,8 @@ def depuis_analyse(analysis, existant=None):
 
     Seules les semelles dont les dimensions ont été lues sont reprises ; le
     nombre lu sur plan est indicatif et doit être contrôlé par le métreur.
+    Un nombre lu par OCR (plan ou tableau scanné) n'est pas pré-rempli : il est
+    proposé dans `nombre_lu` et la ligne reste incomplète jusqu'à confirmation.
     Les repères déjà saisis ne sont pas écrasés.
     """
     data = normaliser(existant)
@@ -520,16 +528,23 @@ def depuis_analyse(analysis, existant=None):
             continue
         key = rep.upper()
         if key not in fusion:
-            fusion[key] = {'repere': rep, 'a': None, 'b': None, 'h': None, 'n': None, 'nature': '', 'source': '', 'statut': ''}
+            fusion[key] = {'repere': rep, 'a': None, 'b': None, 'h': None, 'n': None, 'n_lu': None,
+                           'nature': '', 'source': '', 'statut': ''}
             ordre.append(key)
         f = fusion[key]
         for k in ('a', 'b', 'h'):
             if f[k] is None and r.get(k) is not None:
                 f[k] = r.get(k)
-        if f['n'] is None and r.get('nombre') not in (None, ''):
-            f['n'], f['nature'] = r.get('nombre'), 'nombre lu'
-        if f['n'] is None and r.get('comptage_graphique') not in (None, ''):
-            f['n'], f['nature'] = r.get('comptage_graphique'), 'comptage plan indicatif'
+        for champ, lecture, nature, nature_ocr in (
+                ('nombre', 'nombre_lecture', 'nombre lu', 'nombre lu par OCR : {n}, à confirmer'),
+                ('comptage_graphique', 'comptage_lecture', 'comptage plan indicatif',
+                 'compté sur le plan scanné : {n}, à confirmer')):
+            if f['n'] is not None or f['n_lu'] is not None or r.get(champ) in (None, ''):
+                continue
+            if r.get(lecture) == 'OCR':
+                f['n_lu'], f['nature'] = r.get(champ), nature_ocr.format(n=r.get(champ))
+            else:
+                f['n'], f['nature'] = r.get(champ), nature
         f['source'] = f['source'] or _texte(r.get('source'))
         if 'VARIABLE' in _texte(r.get('statut')).upper():
             f['statut'] = 'épaisseur variable : saisir H moyenne'
@@ -541,9 +556,12 @@ def depuis_analyse(analysis, existant=None):
         def fmt(x):
             return '' if x is None else f'{float(x):g}'
         note = ' ; '.join(x for x in (f['nature'] or 'nombre à compter', f['statut']) if x)
-        data['semelles'].append({'repere': f['repere'], 'nombre': fmt(f['n']), 'a': fmt(f['a']),
-                                 'b': fmt(f['b']), 'h': fmt(f['h']),
-                                 'source': f"Lu sur plan ({note}) — À VÉRIFIER — {f['source']}"[:240]})
+        ligne = {'repere': f['repere'], 'nombre': fmt(f['n']), 'a': fmt(f['a']),
+                 'b': fmt(f['b']), 'h': fmt(f['h']),
+                 'source': f"Lu sur plan ({note}) — À VÉRIFIER — {f['source']}"[:240]}
+        if f['n'] is None and f['n_lu'] is not None:
+            ligne['nombre_lu'] = fmt(f['n_lu'])
+        data['semelles'].append(ligne)
         ajout += 1
     return data, ajout
 

@@ -74,16 +74,24 @@ export default function TableEditable({ colonnes, lignes, onChange, erreurs = {}
                   )
                 }
                 const num = c.type !== 'txt'
+                // Nombre compté par OCR sur un plan scanné : proposé, jamais compté sans confirmation.
+                const propose = c.cle === 'nombre' && !v.trim() ? (l.nombre_lu ?? '') : ''
                 return (
                   <td key={c.cle}>
                     <input
                       value={v}
                       inputMode={num ? 'decimal' : undefined}
-                      className={`${num ? 'num' : ''} ${valeurValide(c.type, v) ? '' : 'invalide'}`}
-                      placeholder={c.type === 'num0' ? '0' : ''}
+                      className={`${num ? 'num' : ''} ${valeurValide(c.type, v) ? '' : 'invalide'} ${propose ? 'a-confirmer' : ''}`}
+                      placeholder={propose ? `lu : ${propose} ?` : c.type === 'num0' ? '0' : ''}
+                      title={propose ? `Compté sur le plan scanné : ${propose}. Vérifiez sur le plan, puis confirmez ou saisissez le bon nombre.` : undefined}
                       onChange={(e) => maj(i, c.cle, e.target.value)}
                       onPaste={(e) => coller(e, i, ci)}
                     />
+                    {propose && (
+                      <button className="btn btn-petit btn-confirmer" title="Je l'ai vérifié sur le plan" onClick={() => maj(i, c.cle, propose)}>
+                        Confirmer {propose}
+                      </button>
+                    )}
                   </td>
                 )
               })}
