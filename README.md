@@ -84,34 +84,45 @@ Mettre un HTTPS devant (reverse proxy ou hébergeur) avant une ouverture sur Int
 Sans Docker, on peut aussi servir `frontend/dist` directement par FastAPI après `npm run build` : une seule
 adresse, http://localhost:8000.
 
-## Vercel (démonstration) puis Supabase
+## En ligne : Vercel + Supabase
 
-En ligne : https://agent-metre-gros-oeuvre.vercel.app
+Adresse : https://agent-metre-gros-oeuvre.vercel.app
 
-- **Interface** : fichiers statiques compilés depuis `frontend/dist`.
-- **API** : fonction Python `api/index.py`. Les dépendances sont dans le `requirements.txt` à la racine.
-- **Configuration** : `vercel.json`. Déploiement avec `vercel deploy --prod`.
-- **Clé de session** : variable `METRE_SECRET_KEY`, définie dans le projet Vercel.
+| Élément | Où | Détail |
+|---|---|---|
+| Interface | Vercel | Fichiers statiques de `frontend/dist`, servis par le CDN |
+| API | Vercel | Fonction Python `api/index.py`, région `dub1` (Dublin) à côté de la base. Dépendances : `requirements.txt` à la racine ; configuration : `vercel.json` |
+| Base de données | Supabase | PostgreSQL, par le pooler en mode transaction (port 6543). RLS activée sur toutes les tables |
+| Plans | Supabase Storage | Bucket privé `plans`. Le navigateur y dépose directement par lien signé, jusqu'à 50 Mo par plan |
 
-Limites actuelles sur Vercel :
+Variables d'environnement du projet Vercel (production) :
 
-- **Données temporaires.** Tant que la base n'est pas branchée, la base et les plans sont dans `/tmp`. Ils sont
-  effacés quand l'instance s'arrête.
-- **Pas d'OCR.** Tesseract n'existe pas sur Vercel : les plans scannés ne sont pas lus. Les PDF vectoriels sont
-  lus normalement.
-- **Taille et durée.** Un plan fait au maximum 4 Mo (limite des requêtes Vercel : 4,5 Mo). L'analyse se fait
-  pendant la requête et ne peut pas dépasser 300 s.
+- `METRE_SECRET_KEY`
+- `METRE_DATABASE_URL`
+- `METRE_SUPABASE_URL`
+- `METRE_SUPABASE_CLE_SERVICE` (clé secrète `sb_secret_…`, côté serveur uniquement)
 
-Brancher Supabase :
+**Rebrancher Supabase ou changer de projet :**
 
-1. **Base de données.** Dans Vercel, définir `METRE_DATABASE_URL` avec la chaîne de connexion du pooler
-   Supabase (port 6543), au format `postgresql+psycopg://postgres.<ref>:<mot de passe>@<hôte>.pooler.supabase.com:6543/postgres`.
-   Les tables sont créées au premier appel. `app/database.py` est déjà adapté au serverless : pas de pool gardé
-   entre deux requêtes, requêtes préparées désactivées.
-2. **Fichiers.** Les plans déposés doivent aller dans Supabase Storage au lieu de `/tmp`. C'est à faire : seul
-   `app/storage.py` est à adapter.
-3. **OCR des plans scannés.** Il demande un serveur qui a Tesseract : l'image Docker de `backend/`, sur Render,
-   Railway ou un VPS.
+1. Remplir `.env.supabase` (jamais versionné).
+2. Lancer `backend\.venv\Scripts\python outils\brancher_supabase.py --vercel`. Le script vérifie la base, crée
+   les tables et la RLS, teste le stockage, puis enregistre les variables dans Vercel.
+3. Redéployer avec `vercel deploy --prod`.
+
+**Pourquoi la RLS :** Supabase expose le schéma `public` par une API REST accessible avec la clé publique.
+La RLS sans règle y bloque tout accès. L'API se connecte en propriétaire des tables et n'est pas concernée.
+
+Limites sur Vercel :
+
+- **OCR embarqué.** Vercel ne fournit pas Tesseract. `vercel-ocr.sh` l'installe pendant le build : Tesseract
+  5.5, paquets Amazon Linux 2023, langues française et anglaise. Le script copie dans `backend/ocr/` le
+  binaire, ses bibliothèques, les langues et les fichiers de configuration (dont `configs/tsv`), en tout 29 Mo.
+  `api/index.py` le branche au démarrage. Mesure faite : LOT 35 scanné à 300 dpi (14 pages), analysé en 33 s,
+  8 semelles sur 8.
+- **Durée d'analyse.** L'analyse se fait pendant la requête, 300 s au maximum. Une analyse coupée passe en
+  « Erreur » après 6 minutes et peut être relancée.
+- **Dépôts abandonnés.** Un dépôt commencé puis abandonné (lien signé utilisé sans confirmation) laisse un
+  fichier orphelin dans le bucket.
 
 ## Configuration
 

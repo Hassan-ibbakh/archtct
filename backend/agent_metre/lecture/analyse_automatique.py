@@ -5,6 +5,7 @@ Aucun plan d'essai ni dimension fictive n'est préchargé.
 from __future__ import annotations
 import csv
 import io
+import os
 import re
 import shutil
 import sys
@@ -48,6 +49,7 @@ def normalize(rep):
 def find_ocr():
     # Fonctionne aussi après compilation Windows avec Tesseract embarqué.
     candidates = [
+        os.environ.get('TESSERACT_CMD'),          # Tesseract embarqué (Vercel : api/index.py)
         Path(sys.executable).resolve().parent / 'Tesseract-OCR' / 'tesseract.exe',
         app_dir() / 'Tesseract-OCR' / 'tesseract.exe',
         shutil.which('tesseract'),

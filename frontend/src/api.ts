@@ -68,6 +68,51 @@ export async function deposerFichiers<T>(chemin: string, fichiers: File[]): Prom
   return (await requete(chemin, { method: 'POST', body: form })).json() as Promise<T>
 }
 
+/**
+ * Dépôt direct navigateur → Supabase Storage (pas de limite de taille de l'hébergeur de l'API) :
+ * 1. l'API réserve un chemin et renvoie un lien signé ; 2. le fichier est envoyé à ce lien ;
+ * 3. l'API contrôle le fichier (format, taille, pages) et l'enregistre dans le projet.
+ */
+export interface Progression {
+  etape: 'envoi' | 'controle'
+  envoye: number // octets
+  total: number
+  debit: number // octets par seconde
+}
+
+export async function televerserDirect<T>(
+  projetId: number,
+  fichier: File,
+  surProgression: (p: Progression) => void = () => {},
+): Promise<T> {
+  const { chemin, url } = await envoyer<{ chemin: string; url: string }>(
+    'POST', `/projets/${projetId}/documents/televersements`, { nom: fichier.name, taille: fichier.size })
+  await envoyerAvecProgression(url, fichier, surProgression)
+  surProgression({ etape: 'controle', envoye: fichier.size, total: fichier.size, debit: 0 })
+  return envoyer<T>('POST', `/projets/${projetId}/documents/confirmer`, { chemin })
+}
+
+/** PUT vers le lien signé ; XMLHttpRequest car fetch ne donne pas la progression d'un envoi. */
+function envoyerAvecProgression(url: string, fichier: File, surProgression: (p: Progression) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    const debut = performance.now()
+    xhr.open('PUT', url)
+    xhr.setRequestHeader('Content-Type', fichier.type || 'application/octet-stream')
+    xhr.setRequestHeader('x-upsert', 'false')
+    xhr.upload.onprogress = (e) => {
+      const secondes = (performance.now() - debut) / 1000
+      surProgression({ etape: 'envoi', envoye: e.loaded, total: e.total || fichier.size, debit: secondes > 0 ? e.loaded / secondes : 0 })
+    }
+    xhr.onload = () =>
+      xhr.status < 300
+        ? resolve()
+        : reject(new ErreurApi(`« ${fichier.name} » : envoi vers le stockage refusé (${xhr.status}).`, xhr.status))
+    xhr.onerror = () => reject(new ErreurApi(`« ${fichier.name} » : connexion interrompue pendant l'envoi.`, 0))
+    xhr.send(fichier)
+  })
+}
+
 /** Télécharge un fichier protégé (Excel) : fetch avec le jeton puis lien temporaire. */
 export async function telecharger(chemin: string, nomParDefaut: string) {
   const rep = await requete(chemin)

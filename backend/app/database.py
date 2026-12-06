@@ -41,6 +41,20 @@ engine = _creer_engine(get_settings().database_url)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 
+def creer_tables() -> None:
+    """Crée les tables manquantes. Sous PostgreSQL (Supabase), active aussi la sécurité par ligne (RLS).
+
+    Supabase expose le schéma public par son API REST avec une clé publique : RLS sans aucune règle
+    y bloque tout accès. L'API se connecte en propriétaire des tables, non concerné par RLS.
+    """
+    import app.models  # noqa: F401 — enregistre les tables dans Base.metadata, même hors de l'application
+    Base.metadata.create_all(engine)
+    if engine.dialect.name == 'postgresql':
+        with engine.begin() as conn:
+            for table in Base.metadata.sorted_tables:
+                conn.exec_driver_sql(f'ALTER TABLE "{table.name}" ENABLE ROW LEVEL SECURITY')
+
+
 def get_db() -> Iterator[Session]:
     db = SessionLocal()
     try:

@@ -1,0 +1,2 @@
+# Scripts exécutés sous Linux (build Vercel, Docker) : toujours en fins de ligne LF
+*.sh text eol=lf

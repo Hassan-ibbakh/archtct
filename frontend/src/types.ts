@@ -8,6 +8,15 @@ export interface Utilisateur {
   entreprise: string
 }
 
+export interface Sante {
+  statut: string
+  ocr_disponible: boolean
+  base: string
+  stockage: 'local' | 'supabase'
+  televersement_direct: boolean
+  taille_max_mo: number
+}
+
 export interface Projet {
   id: number
   nom: string

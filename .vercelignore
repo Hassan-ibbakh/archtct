@@ -7,3 +7,6 @@ exemples
 .env
 backend/.env
 **/__pycache__
+.env.supabase
+outils
+backend/ocr

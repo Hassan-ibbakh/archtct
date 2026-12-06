@@ -1,13 +1,14 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "installCommand": "cd frontend && npm ci",
+  "regions": ["dub1"],
+  "installCommand": "bash vercel-ocr.sh && cd frontend && npm ci",
   "buildCommand": "cd frontend && npm run build",
   "outputDirectory": "frontend/dist",
   "functions": {
     "api/index.py": {
       "maxDuration": 300,
-      "includeFiles": "backend/{agent_metre,app}/**",
+      "includeFiles": "backend/{agent_metre,app,ocr}/**",
       "excludeFiles": "{frontend,exemples,backend/.venv,backend/data,backend/tests}/**"
     }
   },

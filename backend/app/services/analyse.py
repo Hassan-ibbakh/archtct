@@ -56,7 +56,14 @@ def executer(analyse_id: int) -> None:
         if a is None or a.statut != 'en_attente':
             return
         docs = db.scalars(select(Document).where(Document.projet_id == a.projet_id).order_by(Document.id)).all()
-        chemins = [str(storage.chemin_absolu(d.chemin)) for d in docs]
+        try:
+            chemins = [str(storage.fichier_local(d.chemin)) for d in docs]   # cache local ← Supabase
+        except Exception as exc:  # noqa: BLE001
+            detail = getattr(exc, 'detail', None) or str(exc)
+            a.statut, a.message = 'erreur', f'Erreur : {detail}'[:500]
+            a.termine_le = datetime.now(timezone.utc)
+            db.commit()
+            return
         total = sum(d.nb_pages for d in docs)
         a.statut, a.pages_total, a.pages_traitees = 'en_cours', total, 0
         a.message = 'Analyse en cours…'
@@ -98,6 +105,24 @@ def _resume(r: dict) -> str:
     if not r.get('ocr_disponible'):
         msg += ' — Tesseract absent : les plans scannés ne sont pas lus'
     return msg
+
+
+def expirer_bloquees(db, projet_id: int) -> None:
+    """Marque en erreur les analyses « en cours » depuis trop longtemps.
+
+    En serverless (Vercel), une fonction arrêtée à sa durée maximale ne peut pas enregistrer
+    son échec : sans ce contrôle, le projet resterait bloqué sur « analyse en cours ».
+    """
+    limite = datetime.now(timezone.utc).timestamp() - get_settings().analyse_duree_max_s
+    modifie = False
+    for a in db.scalars(select(Analyse).where(Analyse.projet_id == projet_id, Analyse.statut.in_(EN_COURS))).all():
+        debut = a.cree_le if a.cree_le.tzinfo else a.cree_le.replace(tzinfo=timezone.utc)   # SQLite : sans fuseau
+        if debut.timestamp() < limite:
+            a.statut, a.termine_le = 'erreur', datetime.now(timezone.utc)
+            a.message = 'Analyse interrompue (délai dépassé ou serveur arrêté) : relancez-la.'
+            modifie = True
+    if modifie:
+        db.commit()
 
 
 def reprendre_apres_redemarrage() -> None:

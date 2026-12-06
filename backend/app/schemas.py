@@ -104,3 +104,17 @@ class Metre(BaseModel):
 
 class Bpu(BaseModel):
     prix: dict[str, float | None]
+
+
+class TeleversementIn(BaseModel):
+    nom: str = Field(min_length=1, max_length=255)
+    taille: int = Field(gt=0)
+
+
+class TeleversementOut(BaseModel):
+    chemin: str
+    url: str
+
+
+class ConfirmationIn(BaseModel):
+    chemin: str = Field(min_length=1, max_length=400)

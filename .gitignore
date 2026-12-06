@@ -29,3 +29,9 @@ exemples/*
 .vercel/
 
 .vercel
+
+# Secrets Supabase
+.env.supabase
+
+# OCR embarqué au build Vercel
+backend/ocr/

@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, File, HTTPException, Query, Response, UploadFile, status
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy import select
 
-from app import storage
+from app import stockage_distant, storage
 from app.deps import DbSession, DocumentAutorise, ProjetAutorise, UtilisateurCourant
 from app.models import Analyse, Document, Projet, maintenant
-from app.schemas import AnalyseOut, DocumentOut, ProjetIn, ProjetMaj, ProjetOut
+from app.schemas import (AnalyseOut, ConfirmationIn, DocumentOut, ProjetIn, ProjetMaj, ProjetOut,
+                         TeleversementIn, TeleversementOut)
 from app.services import analyse as service_analyse
 from app.config import get_settings
 from app.services import rendu
@@ -83,7 +84,7 @@ def deposer(projet: ProjetAutorise, db: DbSession, fichiers: list[UploadFile] = 
         db.flush()                       # attribue doc.id
         try:
             doc.chemin, doc.taille = storage.enregistrer(f, projet.id, doc.id)
-            doc.nb_pages = rendu.nombre_pages(storage.chemin_absolu(doc.chemin))
+            doc.nb_pages = rendu.nombre_pages(storage.fichier_local(doc.chemin))
         except HTTPException:
             db.rollback()
             for d in crees:
@@ -102,6 +103,42 @@ def deposer(projet: ProjetAutorise, db: DbSession, fichiers: list[UploadFile] = 
     return crees
 
 
+@router.post('/projets/{projet_id}/documents/televersements', response_model=TeleversementOut,
+             status_code=status.HTTP_201_CREATED)
+def preparer_televersement(data: TeleversementIn, projet: ProjetAutorise):
+    """Dépôt direct navigateur → Supabase Storage, étape 1 : lien signé pour un fichier."""
+    if not stockage_distant.actif():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, 'Dépôt direct indisponible : utilisez le dépôt classique.')
+    if len(projet.documents) >= get_settings().fichiers_max_par_projet:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST,
+                            f'{get_settings().fichiers_max_par_projet} fichiers maximum par projet.')
+    return storage.preparer_televersement(projet.id, data.nom, data.taille)
+
+
+@router.post('/projets/{projet_id}/documents/confirmer', response_model=DocumentOut,
+             status_code=status.HTTP_201_CREATED)
+def confirmer_televersement(data: ConfirmationIn, projet: ProjetAutorise, db: DbSession):
+    """Étape 2 : le fichier envoyé est contrôlé (format, taille, pages) puis enregistré dans le projet."""
+    if not stockage_distant.actif():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, 'Dépôt direct indisponible.')
+    if db.scalars(select(Document).where(Document.chemin == data.chemin)).first():
+        raise HTTPException(status.HTTP_409_CONFLICT, 'Ce fichier est déjà enregistré.')
+    nom, taille = storage.confirmer_televersement(projet.id, data.chemin)
+    try:
+        nb_pages = rendu.nombre_pages(storage.fichier_local(data.chemin))
+    except HTTPException:
+        raise
+    except Exception as exc:         # PDF corrompu, image illisible…
+        storage.supprimer_document(data.chemin)
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                            f'« {nom} » ne peut pas être ouvert : fichier endommagé ?') from exc
+    doc = Document(projet_id=projet.id, nom=nom, chemin=data.chemin, taille=taille, nb_pages=nb_pages)
+    db.add(doc)
+    projet.modifie_le = maintenant()
+    db.commit()
+    return doc
+
+
 @router.delete('/documents/{document_id}', status_code=status.HTTP_204_NO_CONTENT)
 def supprimer_document(doc: DocumentAutorise, db: DbSession):
     if any(a.statut in service_analyse.EN_COURS for a in doc.projet.analyses):
@@ -114,13 +151,16 @@ def supprimer_document(doc: DocumentAutorise, db: DbSession):
 
 @router.get('/documents/{document_id}/fichier')
 def telecharger(doc: DocumentAutorise):
-    return FileResponse(storage.chemin_absolu(doc.chemin), filename=doc.nom)
+    url = storage.url_telechargement(doc.chemin)
+    if url:   # Supabase : lien signé de quelques minutes (les gros plans ne passent pas par l'API)
+        return RedirectResponse(url, status_code=status.HTTP_307_TEMPORARY_REDIRECT)
+    return FileResponse(storage.fichier_local(doc.chemin), filename=doc.nom)
 
 
 @router.get('/documents/{document_id}/pages/{page}.png')
 def page(doc: DocumentAutorise, page: int, largeur: int = Query(1400, ge=200, le=4000)):
     try:
-        png = rendu.page_png(storage.chemin_absolu(doc.chemin), page, largeur)
+        png = rendu.page_png(storage.fichier_local(doc.chemin), page, largeur)
     except IndexError:
         raise HTTPException(status.HTTP_404_NOT_FOUND, 'Page inexistante.') from None
     return Response(png, media_type='image/png', headers={'Cache-Control': 'private, max-age=3600'})
@@ -131,6 +171,7 @@ def page(doc: DocumentAutorise, page: int, largeur: int = Query(1400, ge=200, le
 def lancer_analyse(projet: ProjetAutorise, db: DbSession):
     if not projet.documents:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, 'Déposez d\'abord les plans du projet.')
+    service_analyse.expirer_bloquees(db, projet.id)
     if any(a.statut in service_analyse.EN_COURS for a in projet.analyses):
         raise HTTPException(status.HTTP_409_CONFLICT, 'Une analyse est déjà en cours.')
     a = Analyse(projet_id=projet.id, statut='en_attente', message='En attente…',
@@ -144,6 +185,7 @@ def lancer_analyse(projet: ProjetAutorise, db: DbSession):
 
 @router.get('/projets/{projet_id}/analyses/derniere', response_model=AnalyseOut | None)
 def derniere_analyse(projet: ProjetAutorise, db: DbSession):
+    service_analyse.expirer_bloquees(db, projet.id)
     return db.scalars(select(Analyse).where(Analyse.projet_id == projet.id).order_by(Analyse.id.desc()).limit(1)).first()
 
 

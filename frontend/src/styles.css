@@ -161,3 +161,6 @@ details[open] > summary { margin-bottom: 0.6rem; }
   .ligne-analyse { flex-direction: column; align-items: stretch; }
   .contenu { padding: 1rem; }
 }
+.depot.occupe { cursor: progress; }
+.depot .envoi { display: flex; flex-direction: column; gap: 0.3rem; align-items: center; margin-top: 0.4rem; }
+.depot .envoi .progression { width: min(480px, 90%); }

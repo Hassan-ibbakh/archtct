@@ -34,6 +34,15 @@ class Settings(BaseSettings):
     fichiers_max_par_projet: int = 500
     cors_origines: list[str] = ['http://localhost:5173', 'http://127.0.0.1:5173']
 
+    # Supabase Storage (optionnel) : copie de référence des plans, dépôt direct depuis le navigateur.
+    # La clé « service_role » ne doit jamais quitter le serveur.
+    supabase_url: str = ''
+    supabase_cle_service: str = ''
+    supabase_bucket: str = 'plans'
+    taille_max_televersement_mo: int = 50          # dépôt direct (limite du plan gratuit Supabase : 50 Mo)
+    # Une analyse « en cours » plus ancienne est considérée comme interrompue (serveur arrêté, délai dépassé).
+    analyse_duree_max_s: int = 1800
+
 
 @lru_cache
 def get_settings() -> Settings:

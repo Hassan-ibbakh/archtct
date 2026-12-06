@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { deposerFichiers, envoyer, get } from '../api'
+import { deposerFichiers, envoyer, get, televerserDirect } from '../api'
 import { date, LIBELLES_STATUT, quantite, taille } from '../format'
-import type { Analyse, DocumentPlan, ResultatAnalyse } from '../types'
+import type { Analyse, DocumentPlan, ResultatAnalyse, Sante } from '../types'
 import PageViewer from './PageViewer'
 
 const ACCEPT = '.pdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp'
@@ -36,13 +36,48 @@ export default function PlansAnalyse({ projetId }: { projetId: number }) {
     statutPrecedent.current = s
   }, [analyse.data, projetId, qc])
 
+  const sante = useQuery({ queryKey: ['sante'], queryFn: () => get<Sante>('/sante'), staleTime: Infinity })
+  const [envoi, setEnvoi] = useState<{ titre: string; pct: number; detail: string } | null>(null)
   const deposer = useMutation({
-    mutationFn: (fichiers: File[]) => deposerFichiers<DocumentPlan[]>(`/projets/${projetId}/documents`, fichiers),
-    onSuccess: () => {
+    mutationFn: async (fichiers: File[]) => {
+      const s: Sante = sante.data ?? (await get<Sante>('/sante'))
+      const trop = fichiers.find((f) => f.size > s.taille_max_mo * 1024 * 1024)
+      if (trop) throw new Error(`« ${trop.name} » dépasse ${s.taille_max_mo} Mo.`)
+      if (!s.televersement_direct) return deposerFichiers<DocumentPlan[]>(`/projets/${projetId}/documents`, fichiers)
+      // Supabase : un fichier après l'autre, envoyé directement au stockage.
+      for (const [i, f] of fichiers.entries()) {
+        const n = fichiers.length > 1 ? `${i + 1}/${fichiers.length} ` : ''
+        setEnvoi({ titre: `Envoi ${n}: ${f.name}`, pct: 0, detail: 'Préparation…' })
+        await televerserDirect<DocumentPlan>(projetId, f, (p) => {
+          if (p.etape === 'controle') {
+            setEnvoi({ titre: `Envoi ${n}: ${f.name}`, pct: 100, detail: 'Fichier reçu — vérification du plan…' })
+            return
+          }
+          const reste = p.debit > 0 ? Math.round((p.total - p.envoye) / p.debit) : null
+          setEnvoi({
+            titre: `Envoi ${n}: ${f.name}`,
+            pct: Math.round((100 * p.envoye) / p.total),
+            detail: `${taille(p.envoye)} / ${taille(p.total)} — ${taille(p.debit)}/s` +
+              (reste != null && reste > 0 ? ` — encore ${reste < 60 ? `${reste} s` : `${Math.ceil(reste / 60)} min`}` : ''),
+          })
+        })
+        qc.invalidateQueries({ queryKey: ['documents', projetId] })
+      }
+    },
+    onSettled: () => {
+      setEnvoi(null)
       qc.invalidateQueries({ queryKey: ['documents', projetId] })
       qc.invalidateQueries({ queryKey: ['projets'] })
     },
   })
+  // Avertit avant de quitter la page pendant un envoi (il serait interrompu).
+  useEffect(() => {
+    if (!deposer.isPending) return
+    const h = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', h)
+    return () => window.removeEventListener('beforeunload', h)
+  }, [deposer.isPending])
+
   const supprimerDoc = useMutation({
     mutationFn: (docId: number) => envoyer<null>('DELETE', `/documents/${docId}`),
     onSuccess: (_r, docId) => {
@@ -75,15 +110,31 @@ export default function PlansAnalyse({ projetId }: { projetId: number }) {
   return (
     <div className="pile">
       <div
-        className={`depot ${survol ? 'survol' : ''}`}
+        className={`depot ${survol ? 'survol' : ''} ${deposer.isPending ? 'occupe' : ''}`}
         onDragOver={(e) => { e.preventDefault(); setSurvol(true) }}
         onDragLeave={() => setSurvol(false)}
-        onDrop={(e) => { e.preventDefault(); setSurvol(false); choisir(e.dataTransfer.files) }}
-        onClick={() => entree.current?.click()}
+        onDrop={(e) => { e.preventDefault(); setSurvol(false); if (!deposer.isPending) choisir(e.dataTransfer.files) }}
+        onClick={() => { if (!deposer.isPending) entree.current?.click() }}
       >
         <input ref={entree} type="file" multiple accept={ACCEPT} hidden onChange={(e) => { choisir(e.target.files); e.target.value = '' }} />
-        <strong>{deposer.isPending ? 'Envoi en cours…' : 'Déposez les plans BET ici'}</strong>
-        <span className="muted">ou cliquez pour choisir — PDF (vectoriel ou scanné), PNG, JPG, TIFF</span>
+        <strong>{deposer.isPending ? envoi?.titre ?? 'Envoi en cours…' : 'Déposez les plans BET ici'}</strong>
+        {deposer.isPending && envoi && (
+          <div className="envoi">
+            <div className="progression" aria-label={`${envoi.pct} %`}>
+              <div style={{ width: `${envoi.pct}%` }} />
+              <span>{envoi.pct} %</span>
+            </div>
+            <small className="muted">{envoi.detail}</small>
+            <small className="muted">Ne fermez pas la page pendant l'envoi.</small>
+          </div>
+        )}
+        <span className="muted">
+          ou cliquez pour choisir — PDF (vectoriel ou scanné), PNG, JPG, TIFF
+          {sante.data && ` — ${sante.data.taille_max_mo} Mo maximum par fichier`}
+        </span>
+        {sante.data && !sante.data.ocr_disponible && (
+          <small className="texte-alerte">Lecture des plans scannés indisponible sur ce serveur (pas d'OCR) : utilisez des PDF vectoriels.</small>
+        )}
       </div>
       {erreur && <div className="alerte alerte-erreur">{(erreur as Error).message}</div>}
 

@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config import BACKEND_DIR, SECRET_DEV, get_settings
-from app.database import Base, engine
+from app.database import creer_tables, engine
 from app.routers import auth, chiffrage, projets, referentiel
 from app.services import analyse
 
@@ -28,8 +28,11 @@ async def cycle_de_vie(_app: FastAPI):
     cle = get_settings().secret_key
     if cle == SECRET_DEV or len(cle) < 32:
         log.warning('METRE_SECRET_KEY absente ou trop courte (32 caractères minimum) : à définir en production.')
-    Base.metadata.create_all(engine)
-    analyse.reprendre_apres_redemarrage()
+    creer_tables()
+    if not get_settings().analyse_synchrone:
+        # Serveur unique (threads) : ce qui était « en cours » a été interrompu par le redémarrage.
+        # En serverless, d'autres instances peuvent analyser en ce moment : on s'en remet à expirer_bloquees().
+        analyse.reprendre_apres_redemarrage()
     yield
 
 
@@ -45,7 +48,14 @@ for r in (auth.router, referentiel.router, projets.router, chiffrage.router):
 @app.get('/api/sante', tags=['Système'])
 def sante():
     from agent_metre.lecture.analyse_automatique import find_ocr
-    return {'statut': 'ok', 'ocr_disponible': bool(find_ocr())}
+    from app import stockage_distant
+    s = get_settings()
+    direct = stockage_distant.actif()
+    return {'statut': 'ok', 'ocr_disponible': bool(find_ocr()),
+            'base': engine.dialect.name,
+            'stockage': 'supabase' if direct else 'local',
+            'televersement_direct': direct,
+            'taille_max_mo': s.taille_max_televersement_mo if direct else s.taille_max_fichier_mo}
 
 
 # --------------------------------------------------- frontend compilé (option)
