@@ -148,7 +148,7 @@ Variables d'environnement préfixées `METRE_` (ou fichier `backend/.env`) :
 - Dépôts contrôlés : extension, signature réelle du fichier (PDF, PNG, JPEG, TIFF, BMP), taille, noms de
   fichiers nettoyés, aucun chemin hors du dossier de stockage.
 - Fichiers servis uniquement après authentification. L'interface les récupère avec le jeton, il n'y a aucun lien
-  public.
+  public. En ligne, l'API répond par un lien signé Supabase valable 5 minutes, créé à chaque demande.
 
 ## Limites connues et suites
 
