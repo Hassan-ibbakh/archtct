@@ -1,22 +1,25 @@
-import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { BandeauAbonnement } from './abonnement'
 import { useAuth } from './auth'
+import { initiales } from './format'
 import { Batiment, Bouclier, Dossier, Etiquette, Sortie } from './components/Icones'
 import Logo from './components/Logo'
 import { Chargement } from './components/Ui'
 import AbonnementPage from './pages/Abonnement'
 import Abonnements from './pages/Abonnements'
-import Admin from './pages/Admin'
+import EspaceAdmin from './pages/admin/EspaceAdmin'
 import Connexion from './pages/Connexion'
 import Projets from './pages/Projets'
 import Reinitialiser from './pages/Reinitialiser'
 import ProjetPage from './pages/Projet'
 
-const initiales = (nom: string) =>
-  nom.trim().split(/\s+/).slice(0, 2).map((m) => m[0]?.toUpperCase() ?? '').join('') || '?'
-
+/**
+ * Deux espaces derrière la même connexion :
+ * - administration de la plateforme (/admin…), réservée aux administrateurs, qui y arrivent après connexion ;
+ * - espace client (projets, métrés, abonnement), que l'administrateur peut aussi ouvrir.
+ */
 export default function App() {
-  const { utilisateur, chargement, deconnexion } = useAuth()
+  const { utilisateur, chargement } = useAuth()
   const { pathname } = useLocation()
   if (chargement) return <div className="centre"><Chargement /></div>
   // Lien reçu par e-mail : s'ouvre aussi dans un navigateur où une session est déjà ouverte.
@@ -30,6 +33,18 @@ export default function App() {
     )
   }
   return (
+    <Routes>
+      {utilisateur.admin && <Route path="/admin/*" element={<EspaceAdmin />} />}
+      <Route path="*" element={<EspaceClient />} />
+    </Routes>
+  )
+}
+
+function EspaceClient() {
+  const { utilisateur, deconnexion } = useAuth()
+  const navigate = useNavigate()
+  if (!utilisateur) return null
+  return (
     <div className="app">
       <header className="barre">
         <div className="barre-interieur">
@@ -40,9 +55,13 @@ export default function App() {
           <nav className="nav-barre" aria-label="Navigation principale">
             <NavLink to="/projets"><Dossier taille={18} /><span>Projets</span></NavLink>
             <NavLink to="/abonnement"><Etiquette taille={18} /><span>Abonnement</span></NavLink>
-            {utilisateur.admin && <NavLink to="/admin"><Bouclier taille={18} /><span>Administration</span></NavLink>}
           </nav>
           <span className="espace" />
+          {utilisateur.admin && (
+            <Link to="/admin" className="btn-bascule" title="Revenir à l'administration de la plateforme">
+              <Bouclier taille={18} /><span>Administration</span>
+            </Link>
+          )}
           <div className="utilisateur">
             <span className="avatar" aria-hidden>{initiales(utilisateur.nom)}</span>
             <span className="utilisateur-texte">
@@ -50,7 +69,7 @@ export default function App() {
               <small>{utilisateur.email}</small>
             </span>
           </div>
-          <button className="btn-barre" onClick={deconnexion} title="Se déconnecter">
+          <button className="btn-barre" onClick={() => { deconnexion(); navigate('/', { replace: true }) }} title="Se déconnecter">
             <Sortie taille={20} /><span>Se déconnecter</span>
           </button>
         </div>
@@ -61,8 +80,8 @@ export default function App() {
           <Route path="/projets" element={<Projets />} />
           <Route path="/projets/:id" element={<ProjetPage />} />
           <Route path="/abonnement" element={<AbonnementPage />} />
-          {utilisateur.admin && <Route path="/admin" element={<Admin />} />}
-          <Route path="*" element={<Navigate to="/projets" replace />} />
+          {/* Après connexion (« / ») : l'administrateur arrive dans l'administration, le client dans ses projets. */}
+          <Route path="*" element={<Navigate to={utilisateur.admin ? '/admin' : '/projets'} replace />} />
         </Routes>
       </main>
       <footer className="pied-app">

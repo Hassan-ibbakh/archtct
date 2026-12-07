@@ -256,3 +256,23 @@ export interface DetailAdmin extends EntrepriseAdmin {
   paiements: Paiement[]
   consommation: { mois: string; pages: number; analyses: number }[]
 }
+
+export interface TableauDeBord {
+  indicateurs: ListeAdmin['indicateurs'] & {
+    clients: number
+    encaisse_annee_ttc: number
+    revenu_mensuel_ht: number
+    pages_mois: number
+    analyses_mois: number
+    analyses_erreur_mois: number
+    projets: number
+  }
+  statuts: Record<StatutAbonnement, number>
+  offres: { code: string; nom: string; abonnes: number }[]
+  revenus: { mois: string; montant_ttc: number }[]
+  activite: { mois: string; pages: number; analyses: number }[]
+  a_valider: EntrepriseAdmin[]
+  echeances: EntrepriseAdmin[]
+  inscriptions: EntrepriseAdmin[]
+  derniers_paiements: (Paiement & { entreprise_id: number; entreprise: string })[]
+}

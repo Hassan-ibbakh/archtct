@@ -1,27 +1,34 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
-import { envoyer, get } from '../api'
-import { BadgeAbonnement, Jauge, LIBELLES_ABONNEMENT, MODES_PAIEMENT } from '../abonnement'
-import { dh, entier, jour } from '../format'
-import { Attention, Calendrier, Coche, Corbeille, Croix, Dossier, Eclair, Enveloppe, Loupe, Personnes, Tableau } from '../components/Icones'
-import { Chargement, EnTeteSection } from '../components/Ui'
-import type { DetailAdmin, ListeAdmin, Offre, StatutAbonnement } from '../types'
+import { envoyer, get } from '../../api'
+import { BadgeAbonnement, Jauge, LIBELLES_ABONNEMENT, MODES_PAIEMENT } from '../../abonnement'
+import { dh, entier, jour } from '../../format'
+import { Attention, Calendrier, Coche, Corbeille, Croix, Dossier, Eclair, Enveloppe, Loupe, Personnes, Tableau } from '../../components/Icones'
+import { Chargement, EnTetePage, EnTeteSection } from '../../components/Ui'
+import type { DetailAdmin, ListeAdmin, Offre, StatutAbonnement } from '../../types'
 
 type Filtre = 'tous' | StatutAbonnement
 const FILTRES: Filtre[] = ['tous', 'en_attente', 'essai', 'actif', 'expire', 'suspendu']
 const plat = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 const aujourdhui = () => new Date().toISOString().slice(0, 10)
 
-/** Espace d'administration MÉTRIXIA : validation des inscriptions, essais, abonnements et paiements. */
-export default function Admin() {
+/** Administration : clients et abonnements (validation des inscriptions, essais, offres, paiements). */
+export default function Clients() {
   const liste = useQuery({ queryKey: ['admin-entreprises'], queryFn: () => get<ListeAdmin>('/admin/entreprises') })
-  const [filtre, setFiltre] = useState<Filtre>('tous')
   const [recherche, setRecherche] = useState('')
-  // Fiche ouverte dans l'adresse (?fiche=12) : lien direct, et le bouton Retour la referme.
+  // Filtre et fiche ouverte dans l'adresse (?filtre=en_attente&fiche=12) : liens directs depuis le tableau
+  // de bord, et le bouton Retour du navigateur referme la fiche.
   const [params, setParams] = useSearchParams()
   const choisie = Number(params.get('fiche')) || null
-  const setChoisie = (id: number | null) => setParams(id ? { fiche: String(id) } : {})
+  const filtre: Filtre = FILTRES.find((f) => f === params.get('filtre')) ?? 'tous'
+  const regler = (cle: string, valeur: string | null) => {
+    const p = new URLSearchParams(params)
+    if (valeur) p.set(cle, valeur); else p.delete(cle)
+    setParams(p)
+  }
+  const setChoisie = (id: number | null) => regler('fiche', id ? String(id) : null)
+  const setFiltre = (f: Filtre) => regler('filtre', f === 'tous' ? null : f)
 
   if (liste.isLoading) return <Chargement texte="Chargement des entreprises…" />
   if (liste.error || !liste.data) return <div className="alerte alerte-erreur">{(liste.error as Error)?.message}</div>
@@ -33,13 +40,9 @@ export default function Admin() {
 
   return (
     <div className="pile large">
-      <section className="bandeau bandeau-compact">
-        <div className="bandeau-texte">
-          <span className="surtitre">Administration MÉTRIXIA</span>
-          <h1>Clients et abonnements</h1>
-          <p>Validez les inscriptions, ouvrez les essais, activez les offres à réception du paiement.</p>
-        </div>
-      </section>
+      <EnTetePage surtitre="Administration MÉTRIXIA" titre="Clients et abonnements">
+        Validez les inscriptions, ouvrez les essais, activez les offres à réception du paiement.
+      </EnTetePage>
 
       <div className="indicateurs">
         <Indicateur icone={<Attention />} libelle="Inscriptions à valider" valeur={k.a_valider} ton={k.a_valider ? 'attention' : ''} onClick={() => setFiltre('en_attente')} />
@@ -117,6 +120,7 @@ function Fiche({ id, catalogue, fermer }: { id: number; catalogue: ListeAdmin; f
       if (d) qc.setQueryData(['admin-entreprise', id], d)
       else qc.invalidateQueries({ queryKey: ['admin-entreprise', id] })
       qc.invalidateQueries({ queryKey: ['admin-entreprises'] })
+      qc.invalidateQueries({ queryKey: ['admin-tableau'] })
       qc.invalidateQueries({ queryKey: ['abonnement'] })
       setInfo(v.message)
     },

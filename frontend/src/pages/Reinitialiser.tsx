@@ -28,7 +28,7 @@ export default function Reinitialiser() {
     setEnvoi(true)
     try {
       await reinitialiser(jetonLien, mdp)
-      navigate('/projets', { replace: true })
+      navigate('/', { replace: true })
     } catch (err) {
       setErreur((err as Error).message)
     } finally {

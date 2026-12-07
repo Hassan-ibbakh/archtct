@@ -1,7 +1,7 @@
 """Abonnements : offres, abonnement du client, administration (validation, activation, paiements)."""
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 
 from fastapi import APIRouter, HTTPException, status
@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 
 from app.config import get_settings
 from app.deps import AdminCourant, DbSession, UtilisateurCourant
-from app.models import Consommation, Entreprise, Paiement, maintenant
+from app.models import Analyse, Consommation, Entreprise, Paiement, Projet, maintenant
 from app.offres import ESSAI, OFFRES, TVA, offre as offre_par_code
 from app.schemas import ActivationIn, EssaiIn, SuspensionIn
 from app.services import abonnement as service
@@ -73,23 +73,110 @@ def _resume(db: DbSession, ent: Entreprise) -> dict:
             'dernier_paiement': _paiement(dernier) if dernier else None}
 
 
-@admin.get('/entreprises')
-def lister(_admin: AdminCourant, db: DbSession):
+def _resumes(db: DbSession) -> list[dict]:
     ents = db.scalars(select(Entreprise).order_by(Entreprise.cree_le.desc())).all()
     resumes = [_resume(db, e) for e in ents]
     db.commit()                       # abonnements « en_attente » créés pour les entreprises antérieures
-    clients = [r for r in resumes if not r['admin']]
-    debut_mois = maintenant().replace(day=1, hour=0, minute=0, second=0, microsecond=0).date()
-    encaisse = db.scalar(select(func.coalesce(func.sum(Paiement.montant_ttc), 0))
-                         .where(Paiement.date_paiement >= debut_mois)) or Decimal(0)
+    return resumes
+
+
+def _encaisse_depuis(db: DbSession, debut: date) -> float:
+    return float(db.scalar(select(func.coalesce(func.sum(Paiement.montant_ttc), 0))
+                           .where(Paiement.date_paiement >= debut)) or Decimal(0))
+
+
+def _indicateurs(db: DbSession, clients: list[dict]) -> dict:
+    debut_mois = maintenant().date().replace(day=1)
+    return {'a_valider': sum(r['etat']['statut'] == 'en_attente' for r in clients),
+            'essais': sum(r['etat']['statut'] == 'essai' for r in clients),
+            'actifs': sum(r['etat']['statut'] == 'actif' for r in clients),
+            'expirent_7j': sum(r['etat']['acces'] and (r['etat']['jours_restants'] or 0) <= 7 for r in clients),
+            'encaisse_mois_ttc': _encaisse_depuis(db, debut_mois)}
+
+
+@admin.get('/entreprises')
+def lister(_admin: AdminCourant, db: DbSession):
+    resumes = _resumes(db)
     return {'entreprises': resumes, **_offres(),
-            'indicateurs': {
-                'a_valider': sum(r['etat']['statut'] == 'en_attente' for r in clients),
-                'essais': sum(r['etat']['statut'] == 'essai' for r in clients),
-                'actifs': sum(r['etat']['statut'] == 'actif' for r in clients),
-                'expirent_7j': sum(r['etat']['acces'] and (r['etat']['jours_restants'] or 0) <= 7 for r in clients),
-                'encaisse_mois_ttc': float(encaisse),
-            }}
+            'indicateurs': _indicateurs(db, [r for r in resumes if not r['admin']])}
+
+
+def _mois_glissants(n: int) -> list[str]:
+    """Les n derniers mois, du plus ancien au mois courant (AAAA-MM)."""
+    a, m = maintenant().year, maintenant().month
+    mois = []
+    for _ in range(n):
+        mois.append(f'{a:04d}-{m:02d}')
+        a, m = (a, m - 1) if m > 1 else (a - 1, 12)
+    return mois[::-1]
+
+
+def _mensuel_ht(etat: dict) -> float:
+    """Revenu mensuel récurrent d'un abonné : prix mensuel, ou prix annuel / 12."""
+    o = OFFRES.get(etat['offre'])
+    if etat['statut'] != 'actif' or o is None:
+        return 0.0
+    prix = o.prix_annuel_ht / 12 if etat['periodicite'] == 'annuel' and o.prix_annuel_ht else o.prix_mensuel_ht
+    return float(prix or 0)
+
+
+@admin.get('/tableau-de-bord')
+def tableau_de_bord(_admin: AdminCourant, db: DbSession):
+    """Vue d'ensemble de la plateforme : revenus, clients, échéances, activité (hors comptes administrateurs)."""
+    resumes = _resumes(db)
+    clients = [r for r in resumes if not r['admin']]
+    ids_clients = [r['id'] for r in clients]
+    mois = _mois_glissants(12)
+    aujourdhui = maintenant().date()
+
+    revenus = dict.fromkeys(mois, 0.0)
+    debut = date.fromisoformat(f'{mois[0]}-01')
+    for d, montant in db.execute(select(Paiement.date_paiement, Paiement.montant_ttc).where(Paiement.date_paiement >= debut)):
+        cle = d.strftime('%Y-%m')
+        if cle in revenus:
+            revenus[cle] += float(montant)
+
+    activite = {m: {'pages': 0, 'analyses': 0} for m in mois}
+    if ids_clients:
+        for c in db.scalars(select(Consommation).where(Consommation.mois >= mois[0],
+                                                       Consommation.entreprise_id.in_(ids_clients))):
+            if c.mois in activite:
+                activite[c.mois]['pages'] += c.pages
+                activite[c.mois]['analyses'] += c.analyses
+
+    debut_mois = maintenant().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    erreurs_mois = db.scalar(select(func.count(Analyse.id)).join(Projet)
+                             .where(Analyse.statut == 'erreur', Analyse.cree_le >= debut_mois,
+                                    Projet.entreprise_id.in_(ids_clients))) if ids_clients else 0
+
+    derniers = db.execute(select(Paiement, Entreprise.nom).join(Entreprise, Entreprise.id == Paiement.entreprise_id)
+                          .order_by(Paiement.date_paiement.desc(), Paiement.id.desc()).limit(6)).all()
+    statuts = ('en_attente', 'essai', 'actif', 'expire', 'suspendu')
+    echeances = sorted((r for r in clients if r['etat']['acces'] and (r['etat']['jours_restants'] or 0) <= 30),
+                       key=lambda r: r['etat']['fin'])
+    return {
+        'indicateurs': {
+            **_indicateurs(db, clients),
+            'clients': len(clients),
+            'encaisse_annee_ttc': _encaisse_depuis(db, aujourdhui.replace(month=1, day=1)),
+            'revenu_mensuel_ht': round(sum(_mensuel_ht(r['etat']) for r in clients), 2),
+            'pages_mois': activite[mois[-1]]['pages'],
+            'analyses_mois': activite[mois[-1]]['analyses'],
+            'analyses_erreur_mois': erreurs_mois or 0,
+            'projets': db.scalar(select(func.count(Projet.id)).where(Projet.entreprise_id.in_(ids_clients))) or 0
+            if ids_clients else 0,
+        },
+        'statuts': {s: sum(r['etat']['statut'] == s for r in clients) for s in statuts},
+        'offres': [{'code': o.code, 'nom': o.nom,
+                    'abonnes': sum(r['etat']['statut'] == 'actif' and r['etat']['offre'] == o.code for r in clients)}
+                   for o in OFFRES.values()],
+        'revenus': [{'mois': m, 'montant_ttc': round(v, 2)} for m, v in revenus.items()],
+        'activite': [{'mois': m, **v} for m, v in activite.items()],
+        'a_valider': [r for r in clients if r['etat']['statut'] == 'en_attente'][:6],
+        'echeances': echeances[:8],
+        'inscriptions': clients[:5],
+        'derniers_paiements': [{**_paiement(p), 'entreprise_id': p.entreprise_id, 'entreprise': nom} for p, nom in derniers],
+    }
 
 
 @admin.get('/entreprises/{entreprise_id}')

@@ -36,3 +36,19 @@ export function EtatVide({ icone, titre, children }: { icone: ReactNode; titre: 
     </div>
   )
 }
+
+/** En-tête de page de l'administration : surtitre, titre souligné d'orange, texte et actions. */
+export function EnTetePage({ surtitre, titre, children, actions }: {
+  surtitre: string; titre: ReactNode; children?: ReactNode; actions?: ReactNode
+}) {
+  return (
+    <header className="entete-page">
+      <div>
+        <span className="surtitre">{surtitre}</span>
+        <h1>{titre}</h1>
+        {children && <p>{children}</p>}
+      </div>
+      {actions && <div className="entete-page-actions">{actions}</div>}
+    </header>
+  )
+}

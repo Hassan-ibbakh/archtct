@@ -163,3 +163,21 @@ export const Info = ({ taille }: P) => (
 export const Zoom = ({ taille }: P) => (
   <Icone taille={taille}><circle cx="10.5" cy="10.5" r="6" /><path d="m15 15 5 5M10.5 8v5M8 10.5h5" /></Icone>
 )
+
+/** Tableau de bord : quatre tuiles. */
+export const Tuiles = ({ taille }: P) => (
+  <Icone taille={taille}>
+    <rect x="4" y="4" width="7" height="8" rx="1.2" /><rect x="13" y="4" width="7" height="5" rx="1.2" />
+    <rect x="4" y="14" width="7" height="6" rx="1.2" /><rect x="13" y="11" width="7" height="9" rx="1.2" />
+  </Icone>
+)
+
+/** Basculer d'un espace à l'autre. */
+export const Bascule = ({ taille }: P) => (
+  <Icone taille={taille}><path d="M4 8h14M14.5 4.5 18 8l-3.5 3.5M20 16H6M9.5 12.5 6 16l3.5 3.5" /></Icone>
+)
+
+/** Revenus : courbe montante. */
+export const Courbe = ({ taille }: P) => (
+  <Icone taille={taille}><path d="M4 19.5h16" /><path d="m5 15 4.5-4.5 3.5 3 6-6.5" /><path d="M15 7h4v4" /></Icone>
+)

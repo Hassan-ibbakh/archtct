@@ -186,3 +186,30 @@ def test_entreprise_admin_hors_indicateurs(client, controle):
     assert liste['indicateurs']['a_valider'] == a_valider
     # Pour l'administrateur, la page « Mon abonnement » signale qu'aucune limite ne s'applique.
     assert client.get('/api/abonnement', headers=controle).json()['controle'] is False
+
+
+def test_tableau_de_bord(client, controle):
+    auth = nouveau_compte(client, 'BTP Tableau')
+    eid = _entreprise_id(client, auth)
+    assert client.get('/api/admin/tableau-de-bord', headers=auth).status_code == 404
+    avant = client.get('/api/admin/tableau-de-bord', headers=controle).json()
+    assert len(avant['revenus']) == 12 and avant['revenus'][-1]['mois'] == service.mois_courant()
+    assert any(x['id'] == eid for x in avant['a_valider'])
+
+    client.post(f'/api/admin/entreprises/{eid}/activer', headers=controle, json={
+        'offre': 'entreprise', 'periodicite': 'annuel',
+        'paiement': {'montant_ttc': 11880, 'mode': 'virement', 'date_paiement': date.today().isoformat()}})
+    t = client.get('/api/admin/tableau-de-bord', headers=controle).json()
+    k = t['indicateurs']
+    assert k['encaisse_mois_ttc'] - avant['indicateurs']['encaisse_mois_ttc'] == 11880
+    assert t['revenus'][-1]['montant_ttc'] - avant['revenus'][-1]['montant_ttc'] == 11880
+    # Abonnement annuel : 9 900 DH HT / 12 de revenu mensuel récurrent.
+    assert round(k['revenu_mensuel_ht'] - avant['indicateurs']['revenu_mensuel_ht'], 2) == 825
+    assert t['statuts']['actif'] == avant['statuts']['actif'] + 1
+    assert next(o for o in t['offres'] if o['code'] == 'entreprise')['abonnes'] >= 1
+    assert not any(x['id'] == eid for x in t['a_valider'])
+    assert t['derniers_paiements'][0]['entreprise'] == 'BTP Tableau'
+    # L'entreprise de l'administrateur n'est pas comptée parmi les clients.
+    admin_eid = _entreprise_id(client, controle)
+    assert all(x['id'] != admin_eid for x in t['inscriptions'] + t['a_valider'])
+    assert k['clients'] == sum(t['statuts'].values())

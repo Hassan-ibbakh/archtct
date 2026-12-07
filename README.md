@@ -194,13 +194,28 @@ puis redéploiement). `/api/sante` indique `email_disponible`.
 - L'adresse du site vient de la configuration, jamais de l'en-tête `Host` de la requête : un lien piégé ne peut
   pas être fabriqué en changeant cet en-tête.
 
+## Deux espaces : administration et clients
+
+Une seule page de connexion ; l'espace ouvert dépend du compte.
+
+- **Clients** : *Projets* et *Abonnement*, sous l'en-tête bleu nuit.
+- **Administrateurs** (`METRE_ADMINS`) : ils arrivent dans l'**administration de la plateforme** (`/admin`), avec sa
+  barre latérale :
+  - *Tableau de bord* : encaissements du mois, de l'année et des 12 derniers mois, revenu mensuel récurrent,
+    clients par statut et par offre, inscriptions à valider, échéances sous 30 jours, derniers paiements,
+    pages analysées ;
+  - *Clients et abonnements* : validation, essais, activation, paiements, suspension.
+
+  Le bouton **Espace client** ouvre leurs propres projets ; le bouton **Administration** de l'en-tête les ramène au
+  back-office. Les routes `/api/admin/…` répondent 404 à tout autre compte.
+
 ## Abonnements
 
 Phase 1 : facture et virement (ou chèque), activation par un administrateur. Pas de paiement en ligne.
 
 1. **Inscription.** Le compte est créé « à valider ». Le client voit l'application et les offres, mais ne peut
    rien créer.
-2. **Validation.** Dans *Administration*, l'administrateur ouvre l'essai (14 jours par défaut, 3 projets,
+2. **Validation.** Dans *Administration › Clients et abonnements*, l'administrateur ouvre l'essai (14 jours par défaut, 3 projets,
    60 pages analysées par mois).
 3. **Souscription.** Le client choisit une offre ; M2N Link Solutions lui envoie la facture. À réception du
    paiement, l'administrateur active l'offre (mensuelle ou annuelle) et enregistre le paiement : montant TTC,
