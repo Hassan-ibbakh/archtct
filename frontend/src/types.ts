@@ -15,6 +15,7 @@ export interface Sante {
   stockage: 'local' | 'supabase'
   televersement_direct: boolean
   taille_max_mo: number
+  email_disponible?: boolean
 }
 
 export interface Projet {

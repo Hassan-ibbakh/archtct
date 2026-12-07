@@ -48,14 +48,15 @@ for r in (auth.router, referentiel.router, projets.router, chiffrage.router):
 @app.get('/api/sante', tags=['Système'])
 def sante():
     from agent_metre.lecture.analyse_automatique import find_ocr
-    from app import stockage_distant
+    from app import courriel, stockage_distant
     s = get_settings()
     direct = stockage_distant.actif()
     return {'statut': 'ok', 'ocr_disponible': bool(find_ocr()),
             'base': engine.dialect.name,
             'stockage': 'supabase' if direct else 'local',
             'televersement_direct': direct,
-            'taille_max_mo': s.taille_max_televersement_mo if direct else s.taille_max_fichier_mo}
+            'taille_max_mo': s.taille_max_televersement_mo if direct else s.taille_max_fichier_mo,
+            'email_disponible': courriel.actif()}
 
 
 # --------------------------------------------------- frontend compilé (option)

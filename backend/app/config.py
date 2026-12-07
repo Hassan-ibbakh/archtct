@@ -43,6 +43,19 @@ class Settings(BaseSettings):
     # Une analyse « en cours » plus ancienne est considérée comme interrompue (serveur arrêté, délai dépassé).
     analyse_duree_max_s: int = 1800
 
+    # Envoi des e-mails (réinitialisation du mot de passe) par SMTP : Brevo, Resend, messagerie du domaine…
+    # Hôte vide = fonction désactivée (l'interface affiche alors un message d'attente).
+    smtp_hote: str = ''
+    smtp_port: int = 587
+    smtp_utilisateur: str = ''
+    smtp_mot_de_passe: str = ''
+    smtp_ssl: bool = False                 # True : SSL direct (port 465) ; False : STARTTLS (port 587)
+    email_expediteur: str = ''             # ex. « MÉTRIXIA <no-reply@m2nlinksolutions.com> »
+    # Adresse publique de l'interface, utilisée dans les liens envoyés par e-mail. Jamais déduite de la
+    # requête (en-tête Host falsifiable) ; en développement, la première origine CORS est utilisée.
+    url_publique: str = ''
+    reinitialisation_minutes: int = 60
+
 
 @lru_cache
 def get_settings() -> Settings:

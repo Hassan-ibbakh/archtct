@@ -17,6 +17,9 @@ os.environ.setdefault('METRE_DATABASE_URL', 'sqlite:////tmp/metre/metre.db')
 os.environ.setdefault('METRE_STOCKAGE_DIR', '/tmp/metre/fichiers')
 os.environ.setdefault('METRE_TAILLE_MAX_FICHIER_MO', '4')   # dépôt via l'API : limite des requêtes Vercel (4,5 Mo)
 os.environ.setdefault('METRE_ANALYSE_DUREE_MAX_S', '360')   # maxDuration 300 s + marge
+# Liens envoyés par e-mail (mot de passe oublié) : domaine de production fourni par Vercel.
+if os.environ.get('VERCEL_PROJECT_PRODUCTION_URL'):
+    os.environ.setdefault('METRE_URL_PUBLIQUE', 'https://' + os.environ['VERCEL_PROJECT_PRODUCTION_URL'])
 
 
 def _brancher_ocr() -> None:

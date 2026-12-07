@@ -172,6 +172,24 @@ Variables d'environnement préfixées `METRE_` (ou fichier `backend/.env`) :
 | `METRE_FICHIERS_MAX_PAR_PROJET` | 500 | Nombre maximal de plans par projet |
 | `METRE_CORS_ORIGINES` | localhost:5173 | Origines autorisées en développement |
 | `METRE_FRONTEND_DIR` | `frontend/dist` | Interface compilée servie par FastAPI |
+| `METRE_SMTP_HOTE` | vide | Serveur d'envoi des e-mails. Vide : « Mot de passe oublié » affiche un message d'attente |
+| `METRE_SMTP_PORT` | 587 | 587 en STARTTLS, 465 avec `METRE_SMTP_SSL=true` |
+| `METRE_SMTP_UTILISATEUR` / `METRE_SMTP_MOT_DE_PASSE` | vide | Identifiants du compte d'envoi |
+| `METRE_EMAIL_EXPEDITEUR` | vide | Ex. `MÉTRIXIA <no-reply@votre-domaine.ma>`. Obligatoire avec `METRE_SMTP_HOTE` |
+| `METRE_URL_PUBLIQUE` | adresse Vercel, sinon 1re origine CORS | Adresse du site, utilisée dans le lien envoyé |
+| `METRE_REINITIALISATION_MINUTES` | 60 | Durée de validité du lien de réinitialisation |
+
+### Mot de passe oublié
+
+Activé dès que `METRE_SMTP_HOTE` et `METRE_EMAIL_EXPEDITEUR` sont renseignés (sur Vercel : variables du projet,
+puis redéploiement). `/api/sante` indique `email_disponible`.
+
+- Le lien reçu ouvre `/reinitialiser`. Il expire après 60 minutes et ne sert qu'une fois : il porte une empreinte
+  du mot de passe actuel, qui change dès qu'il est utilisé.
+- Changer de mot de passe ferme les autres sessions ouvertes sur le compte.
+- La réponse est la même, que l'adresse ait un compte ou non. Une seule demande par adresse et par minute.
+- L'adresse du site vient de la configuration, jamais de l'en-tête `Host` de la requête : un lien piégé ne peut
+  pas être fabriqué en changeant cet en-tête.
 
 ## Sécurité
 

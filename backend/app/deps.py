@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import Document, Projet, Utilisateur
-from app.security import lire_jeton
+from app.security import jeton_a_jour, lire_jeton
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -18,9 +18,10 @@ DbSession = Annotated[Session, Depends(get_db)]
 
 def utilisateur_courant(db: DbSession,
                         cred: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)]) -> Utilisateur:
-    uid = lire_jeton(cred.credentials) if cred else None
-    user = db.get(Utilisateur, uid) if uid else None
-    if user is None:
+    lu = lire_jeton(cred.credentials) if cred else None
+    user = db.get(Utilisateur, lu.utilisateur_id) if lu else None
+    # Mot de passe changé depuis l'ouverture de la session (réinitialisation) : session close.
+    if user is None or not jeton_a_jour(lu, user.mot_de_passe_hash):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, 'Session expirée : reconnectez-vous.',
                             headers={'WWW-Authenticate': 'Bearer'})
     return user

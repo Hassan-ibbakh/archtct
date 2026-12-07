@@ -42,6 +42,19 @@ class Connexion(BaseModel):
     _v_email = field_validator('email')(_email)
 
 
+class DemandeReinitialisation(BaseModel):
+    email: str
+
+    _v_email = field_validator('email')(_email)
+
+
+class Reinitialisation(BaseModel):
+    jeton: str = Field(min_length=10, max_length=2000)
+    mot_de_passe: str
+
+    _v_mdp = field_validator('mot_de_passe')(_mot_de_passe)
+
+
 class Jeton(BaseModel):
     access_token: str
     token_type: str = 'bearer'

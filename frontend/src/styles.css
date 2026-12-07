@@ -73,11 +73,7 @@ label.case input { width: auto; }
 .marque-entreprise { color: var(--muted); border-left: 1px solid var(--bord); padding-left: 0.9rem; }
 
 /* ---------- logo ---------- */
-.logo-metrixia { display: inline-flex; align-items: center; gap: 0.55em; color: var(--nuit); line-height: 1; }
-.logo-metrixia.sombre { color: #fff; }
-.logo-separateur { width: 1.5px; align-self: stretch; margin: 0.1em 0; background: currentColor; opacity: 0.35; }
-.logo-nom { font-weight: 700; letter-spacing: 0.04em; }
-.logo-ia { color: var(--orange); }
+.logo-metrixia { display: block; width: auto; max-width: 100%; }
 .barre-droite { display: flex; align-items: center; gap: 1rem; }
 .contenu { max-width: 1280px; margin: 0 auto; padding: 1.5rem; }
 .entete-page { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
@@ -135,6 +131,7 @@ details[open] > summary { margin-bottom: 0.6rem; }
 .alerte { padding: 0.7rem 1rem; border-radius: var(--rayon); background: var(--attention-fond); color: #5c3b00; border: 1px solid #f3d9a4; }
 .alerte ul { margin: 0.4rem 0 0; padding-left: 1.2rem; }
 .alerte-erreur { background: var(--erreur-fond); color: var(--danger); border-color: #f5c2bd; }
+.alerte-ok { background: var(--ok-fond); color: var(--ok); border-color: #b7e2c8; }
 .indicateurs { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.8rem; }
 .indicateur { background: #fff; border: 1px solid var(--bord); border-radius: var(--rayon); padding: 0.8rem 1rem; display: flex; flex-direction: column; gap: 0.3rem; }
 .indicateur span { color: var(--muted); font-size: 0.85rem; }
@@ -233,6 +230,8 @@ details[open] > summary { margin-bottom: 0.6rem; }
 .separateur::before, .separateur::after { content: ''; flex: 1; height: 1px; background: #c9d0d8; }
 .pied-acces { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; text-align: center; color: #44505f; font-size: 0.92rem; }
 .pied-acces strong { color: var(--nuit); font-size: 1.05rem; }
+.lien-editeur { color: var(--nuit); font-weight: 700; font-size: 1.05rem; text-decoration: none; }
+.lien-editeur:hover { color: var(--orange-fonce); text-decoration: underline; }
 .pastille { display: inline-block; margin-bottom: 0.8rem; padding: 0.3rem 0.8rem; border-radius: 999px; background: #fbe9dc; color: var(--orange-fonce); font-weight: 700; font-size: 0.88rem; }
 .publics-cibles { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.7rem; }
 .publics-cibles li { display: flex; flex-direction: column; gap: 0.2rem; padding: 0.9rem 1rem; background: #fff; border: 1px solid #dde3ea; border-left: 4px solid var(--orange); border-radius: 8px; }
@@ -245,8 +244,7 @@ details[open] > summary { margin-bottom: 0.6rem; }
 @media (max-width: 860px) {
   .page-accueil { grid-template-columns: 1fr; }
   .panneau-texte { padding: 2rem 1.5rem; gap: 1rem; }
-  .panneau-texte .logo-metrixia { font-size: 28px !important; }
-  .panneau-texte .logo-metrixia svg { width: 50px; height: 44px; }
+  .panneau-texte .logo-metrixia { height: 44px !important; }
   .panneau-texte h1 { margin-top: 0.8rem; }
   .atouts li { font-size: 1rem; }
   .atout-icone { width: 44px; height: 44px; }

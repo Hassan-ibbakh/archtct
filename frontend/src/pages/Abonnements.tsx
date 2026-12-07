@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import PanneauMarque from '../components/PanneauMarque'
+import PiedAcces from '../components/PiedAcces'
 
 const PUBLICS = [
   { titre: 'Entreprises BTP', texte: 'Métrés et DQE pour répondre aux appels d\'offres et suivre vos chantiers.' },
@@ -29,10 +30,7 @@ export default function Abonnements() {
           <Link to="/?mode=inscription" className="bouton-acces bouton-orange">Créer mon compte entreprise</Link>
           <Link to="/" className="lien lien-centre">Retour à la connexion</Link>
         </div>
-        <footer className="pied-acces">
-          <strong>M2N Link Solutions</strong>
-          <span>Outil d'aide à la décision <i>•</i> Validation métier requise</span>
-        </footer>
+        <PiedAcces />
       </main>
     </div>
   )
