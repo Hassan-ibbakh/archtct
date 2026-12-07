@@ -1,5 +1,6 @@
 import type { ClipboardEvent } from 'react'
 import type { Colonne, Ligne } from '../types'
+import { Coche, Corbeille, Plus } from './Icones'
 
 const NUMERIQUE = /^-?\d+([.,]\d+)?$/
 const ENTIER = /^\d+$/
@@ -89,20 +90,21 @@ export default function TableEditable({ colonnes, lignes, onChange, erreurs = {}
                     />
                     {propose && (
                       <button className="btn btn-petit btn-confirmer" title="Je l'ai vérifié sur le plan" onClick={() => maj(i, c.cle, propose)}>
-                        Confirmer {propose}
+                        <Coche taille={14} />Confirmer {propose}
                       </button>
                     )}
                   </td>
                 )
               })}
               <td>
-                <button className="btn btn-petit btn-icone" title="Supprimer la ligne" onClick={() => onChange(lignes.filter((_, j) => j !== i))}>✕</button>
+                <button className="btn btn-petit btn-icone" title="Supprimer la ligne" aria-label={`Supprimer la ligne ${i + 1}`}
+                  onClick={() => onChange(lignes.filter((_, j) => j !== i))}><Corbeille taille={16} /></button>
               </td>
             </tr>
           ))}
         </tbody>
       </table>
-      <button className="btn btn-petit" onClick={() => onChange([...lignes, vide()])}>+ Ajouter une ligne</button>
+      <button className="btn btn-petit btn-ajout" onClick={() => onChange([...lignes, vide()])}><Plus taille={16} />Ajouter une ligne</button>
     </div>
   )
 }

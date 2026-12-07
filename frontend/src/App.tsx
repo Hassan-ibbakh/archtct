@@ -1,16 +1,21 @@
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useAuth } from './auth'
+import { Batiment, Sortie } from './components/Icones'
 import Logo from './components/Logo'
+import { Chargement } from './components/Ui'
 import Abonnements from './pages/Abonnements'
 import Connexion from './pages/Connexion'
 import Projets from './pages/Projets'
 import Reinitialiser from './pages/Reinitialiser'
 import ProjetPage from './pages/Projet'
 
+const initiales = (nom: string) =>
+  nom.trim().split(/\s+/).slice(0, 2).map((m) => m[0]?.toUpperCase() ?? '').join('') || '?'
+
 export default function App() {
   const { utilisateur, chargement, deconnexion } = useAuth()
   const { pathname } = useLocation()
-  if (chargement) return <div className="centre muted">Chargement…</div>
+  if (chargement) return <div className="centre"><Chargement /></div>
   // Lien reçu par e-mail : s'ouvre aussi dans un navigateur où une session est déjà ouverte.
   if (pathname === '/reinitialiser') return <Reinitialiser />
   if (!utilisateur) {
@@ -24,13 +29,22 @@ export default function App() {
   return (
     <div className="app">
       <header className="barre">
-        <Link to="/projets" className="marque">
-          <Logo taille={32} />
-          <small className="marque-entreprise">{utilisateur.entreprise}</small>
-        </Link>
-        <div className="barre-droite">
-          <span className="muted">{utilisateur.nom}</span>
-          <button className="btn btn-lien" onClick={deconnexion}>Se déconnecter</button>
+        <div className="barre-interieur">
+          <Link to="/projets" className="marque" aria-label="MÉTRIXIA — mes projets">
+            <Logo sombre taille={34} />
+          </Link>
+          <span className="marque-entreprise" title="Votre entreprise"><Batiment taille={18} />{utilisateur.entreprise}</span>
+          <span className="espace" />
+          <div className="utilisateur">
+            <span className="avatar" aria-hidden>{initiales(utilisateur.nom)}</span>
+            <span className="utilisateur-texte">
+              <strong>{utilisateur.nom}</strong>
+              <small>{utilisateur.email}</small>
+            </span>
+          </div>
+          <button className="btn-barre" onClick={deconnexion} title="Se déconnecter">
+            <Sortie taille={20} /><span>Se déconnecter</span>
+          </button>
         </div>
       </header>
       <main className="contenu">
@@ -40,6 +54,13 @@ export default function App() {
           <Route path="*" element={<Navigate to="/projets" replace />} />
         </Routes>
       </main>
+      <footer className="pied-app">
+        <span><strong>MÉTRIX<span className="ia">IA</span></strong> — le métré intelligent, du plan au chiffrage</span>
+        <span>
+          Outil d'aide à la décision, validation métier requise <i>•</i>{' '}
+          <a href="https://www.m2nlinksolutions.com/" target="_blank" rel="noopener noreferrer">M2N Link Solutions</a>
+        </span>
+      </footer>
     </div>
   )
 }

@@ -4,7 +4,9 @@ import { envoyer, get } from '../api'
 import { quantite } from '../format'
 import { useReferentiel } from '../referentiel'
 import type { DonneesMetre, Ligne, ReponseMetre } from '../types'
+import { Attention, Coche, Info, Regle, Telecharger } from './Icones'
 import TableEditable from './TableEditable'
+import { Chargement, EnTeteSection } from './Ui'
 
 export default function Metre({ projetId }: { projetId: number }) {
   const qc = useQueryClient()
@@ -48,7 +50,7 @@ export default function Metre({ projetId }: { projetId: number }) {
     return m
   }, [calcul])
 
-  if (metre.isLoading || ref.isLoading) return <p className="muted">Chargement…</p>
+  if (metre.isLoading || ref.isLoading) return <Chargement texte="Chargement du métré…" />
   if (metre.error || ref.error) return <div className="alerte alerte-erreur">{((metre.error || ref.error) as Error).message}</div>
   if (!donnees || !calcul || !ref.data) return null
   const { categories, parametres, postes } = ref.data
@@ -62,19 +64,21 @@ export default function Metre({ projetId }: { projetId: number }) {
     <div className="pile">
       <div className="barre-actions collante">
         <button className="btn btn-primaire" disabled={!modifie || enregistrer.isPending} onClick={() => enregistrer.mutate(donnees)}>
-          {enregistrer.isPending ? 'Enregistrement…' : 'Enregistrer et recalculer'}
+          <Coche taille={18} />{enregistrer.isPending ? 'Enregistrement…' : 'Enregistrer et recalculer'}
         </button>
         <button className="btn" disabled={!modifie} onClick={() => { setBrouillon(null); setInfo('') }}>Annuler les modifications</button>
         <button className="btn" disabled={modifie || reprendre.isPending} title={modifie ? "Enregistrez d'abord vos saisies" : ''} onClick={() => reprendre.mutate()}>
-          Reprendre les semelles lues sur les plans
+          <Telecharger taille={18} />Reprendre les semelles lues sur les plans
         </button>
-        {modifie && <span className="texte-alerte">Modifications non enregistrées</span>}
-        {info && !modifie && <span className="texte-ok">{info}</span>}
+        {modifie && <span className="statut statut-attention"><Attention taille={16} />Modifications non enregistrées</span>}
+        {info && !modifie && <span className="statut statut-ok"><Coche taille={16} />{info}</span>}
       </div>
       {(enregistrer.error || reprendre.error) && <div className="alerte alerte-erreur">{((enregistrer.error || reprendre.error) as Error).message}</div>}
 
       <div className="carte">
-        <h3>Résultat du métré {modifie && <small className="muted">(dernier calcul enregistré)</small>}</h3>
+        <EnTeteSection icone={<Regle />} titre="Résultat du métré"
+          sousTitre={modifie ? 'Dernier calcul enregistré : enregistrez pour mettre à jour' : 'Quantité de chaque poste et données manquantes'} />
+        <div className="defilement">
         <table className="tableau">
           <thead><tr><th>Poste</th><th className="num">Quantité</th><th>Lignes</th><th>État / données manquantes</th></tr></thead>
           <tbody>
@@ -92,6 +96,7 @@ export default function Metre({ projetId }: { projetId: number }) {
             })}
           </tbody>
         </table>
+        </div>
         {calcul.erreurs.length > 0 && (
           <div className="alerte alerte-erreur">
             <strong>{calcul.erreurs.length} ligne(s) ignorée(s) :</strong>
@@ -156,7 +161,7 @@ export default function Metre({ projetId }: { projetId: number }) {
               {lignes.length > 0 && <span className="badge">{lignes.length}</span>}
             </summary>
             <p className="muted"><small>{c.aide}</small></p>
-            {indices[c.cle] && <p className="indice"><small>Lu sur les plans : {indices[c.cle]}</small></p>}
+            {indices[c.cle] && <p className="indice"><Info taille={16} /><small>Lu sur les plans : {indices[c.cle]}</small></p>}
             {(() => {
               const n = lignes.filter((l) => l.nombre_lu && !(l.nombre ?? '').trim()).length
               return n > 0 && (
