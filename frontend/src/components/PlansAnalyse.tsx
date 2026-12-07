@@ -90,7 +90,10 @@ export default function PlansAnalyse({ projetId }: { projetId: number }) {
   })
   const lancer = useMutation({
     mutationFn: () => envoyer<Analyse>('POST', `/projets/${projetId}/analyses`),
-    onSuccess: (a) => qc.setQueryData(['analyse-derniere', projetId], a),
+    onSuccess: (a) => {
+      qc.setQueryData(['analyse-derniere', projetId], a)
+      qc.invalidateQueries({ queryKey: ['abonnement'] })
+    },
   })
   const annuler = useMutation({
     mutationFn: (aid: number) => envoyer<Analyse>('POST', `/projets/${projetId}/analyses/${aid}/annuler`),

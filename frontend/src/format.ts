@@ -16,3 +16,6 @@ export const LIBELLES_STATUT: Record<string, string> = {
   erreur: 'Erreur',
   annulee: 'Annulée',
 }
+export const jour = (iso: string | null | undefined) =>
+  iso ? new Date(iso).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
+export const entier = (v: number) => new Intl.NumberFormat('fr-FR').format(v)

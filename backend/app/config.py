@@ -56,6 +56,16 @@ class Settings(BaseSettings):
     url_publique: str = ''
     reinitialisation_minutes: int = 60
 
+    # Abonnements. Désactiver le contrôle (développement, tests) ouvre toutes les fonctions à tous les comptes.
+    controle_abonnements: bool = True
+    # Administrateurs MÉTRIXIA : adresses e-mail de comptes existants, séparées par des virgules.
+    # Ils accèdent à l'espace d'administration et ne sont soumis à aucune limite.
+    admins: str = ''
+    essai_jours: int = 14
+
+    def est_admin(self, email: str) -> bool:
+        return email.strip().lower() in {a.strip().lower() for a in self.admins.split(',') if a.strip()}
+
 
 @lru_cache
 def get_settings() -> Settings:

@@ -1,9 +1,12 @@
-import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import { BandeauAbonnement } from './abonnement'
 import { useAuth } from './auth'
-import { Batiment, Sortie } from './components/Icones'
+import { Batiment, Bouclier, Dossier, Etiquette, Sortie } from './components/Icones'
 import Logo from './components/Logo'
 import { Chargement } from './components/Ui'
+import AbonnementPage from './pages/Abonnement'
 import Abonnements from './pages/Abonnements'
+import Admin from './pages/Admin'
 import Connexion from './pages/Connexion'
 import Projets from './pages/Projets'
 import Reinitialiser from './pages/Reinitialiser'
@@ -34,6 +37,11 @@ export default function App() {
             <Logo sombre taille={34} />
           </Link>
           <span className="marque-entreprise" title="Votre entreprise"><Batiment taille={18} />{utilisateur.entreprise}</span>
+          <nav className="nav-barre" aria-label="Navigation principale">
+            <NavLink to="/projets"><Dossier taille={18} /><span>Projets</span></NavLink>
+            <NavLink to="/abonnement"><Etiquette taille={18} /><span>Abonnement</span></NavLink>
+            {utilisateur.admin && <NavLink to="/admin"><Bouclier taille={18} /><span>Administration</span></NavLink>}
+          </nav>
           <span className="espace" />
           <div className="utilisateur">
             <span className="avatar" aria-hidden>{initiales(utilisateur.nom)}</span>
@@ -47,10 +55,13 @@ export default function App() {
           </button>
         </div>
       </header>
+      <BandeauAbonnement />
       <main className="contenu">
         <Routes>
           <Route path="/projets" element={<Projets />} />
           <Route path="/projets/:id" element={<ProjetPage />} />
+          <Route path="/abonnement" element={<AbonnementPage />} />
+          {utilisateur.admin && <Route path="/admin" element={<Admin />} />}
           <Route path="*" element={<Navigate to="/projets" replace />} />
         </Routes>
       </main>

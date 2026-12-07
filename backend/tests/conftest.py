@@ -14,6 +14,8 @@ os.environ.update({
     'METRE_STOCKAGE_DIR': str(_TMP / 'fichiers'),
     'METRE_ANALYSE_SYNCHRONE': 'true',
     'METRE_SECRET_KEY': 'cle-de-test-suffisamment-longue-pour-hs256',
+    # Les tests des autres fonctions n'ont pas d'abonnement à gérer ; test_abonnements.py le réactive.
+    'METRE_CONTROLE_ABONNEMENTS': 'false',
 })
 
 from fastapi.testclient import TestClient  # noqa: E402

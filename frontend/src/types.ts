@@ -6,6 +6,7 @@ export interface Utilisateur {
   nom: string
   entreprise_id: number
   entreprise: string
+  admin?: boolean
 }
 
 export interface Sante {
@@ -176,4 +177,82 @@ export interface Audit {
   lignes: { poste: string; unite: string; statut: string; quantite: number | null; donnees_lues: string; manque: string; action: string; sources: string }[]
   note: string
   texte: string
+}
+
+// ------------------------------------------------------------ abonnements
+export type StatutAbonnement = 'en_attente' | 'essai' | 'actif' | 'expire' | 'suspendu'
+
+export interface Offre {
+  code: string
+  nom: string
+  public: string
+  description: string
+  prix_mensuel_ht: number | null
+  prix_annuel_ht: number | null
+  projets_max: number | null
+  pages_par_mois: number
+}
+
+export interface EtatAbonnement {
+  statut: StatutAbonnement
+  acces: boolean
+  offre: string
+  nom_offre: string
+  periodicite: '' | 'mensuel' | 'annuel'
+  debut: string | null
+  fin: string | null
+  jours_restants: number | null
+  message: string
+  motif_suspension: string
+  pages_mois: number
+  pages_max: number | null
+  projets: number
+  projets_max: number | null
+}
+
+export interface Paiement {
+  id: number
+  montant_ttc: number
+  mode: string
+  date_paiement: string
+  reference: string
+  numero_facture: string
+  offre: string
+  nom_offre: string
+  periodicite: string
+  periode_debut: string | null
+  periode_fin: string | null
+  cree_le: string
+}
+
+export interface Catalogue {
+  tva: number
+  essai: Offre
+  offres: Offre[]
+}
+
+export interface MonAbonnement extends Catalogue {
+  etat: EtatAbonnement
+  paiements: Paiement[]
+  controle: boolean
+}
+
+export interface EntrepriseAdmin {
+  id: number
+  nom: string
+  inscrite_le: string
+  admin: boolean
+  utilisateur: { nom: string; email: string } | null
+  etat: EtatAbonnement
+  dernier_paiement: Paiement | null
+}
+
+export interface ListeAdmin extends Catalogue {
+  entreprises: EntrepriseAdmin[]
+  indicateurs: { a_valider: number; essais: number; actifs: number; expirent_7j: number; encaisse_mois_ttc: number }
+}
+
+export interface DetailAdmin extends EntrepriseAdmin {
+  paiements: Paiement[]
+  consommation: { mois: string; pages: number; analyses: number }[]
 }

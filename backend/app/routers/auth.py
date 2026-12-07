@@ -11,7 +11,7 @@ from sqlalchemy import select
 from app import courriel
 from app.config import get_settings
 from app.deps import DbSession, UtilisateurCourant
-from app.models import Entreprise, Utilisateur
+from app.models import Abonnement, Entreprise, Utilisateur
 from app.schemas import (Connexion, DemandeReinitialisation, Inscription, Jeton, Reinitialisation,
                          UtilisateurOut)
 from app.security import (creer_jeton, creer_jeton_reinitialisation, hacher_mot_de_passe, jeton_a_jour,
@@ -30,14 +30,15 @@ _verrou = threading.Lock()
 
 def _out(u: Utilisateur) -> UtilisateurOut:
     return UtilisateurOut(id=u.id, email=u.email, nom=u.nom, entreprise_id=u.entreprise_id,
-                          entreprise=u.entreprise.nom)
+                          entreprise=u.entreprise.nom, admin=get_settings().est_admin(u.email))
 
 
 @router.post('/inscription', response_model=Jeton, status_code=status.HTTP_201_CREATED)
 def inscription(data: Inscription, db: DbSession):
     if db.scalar(select(Utilisateur).where(Utilisateur.email == data.email)):
         raise HTTPException(status.HTTP_409_CONFLICT, 'Un compte existe déjà avec cette adresse e-mail.')
-    ent = Entreprise(nom=data.entreprise.strip(), bpu={})
+    # Compte à valider par un administrateur avant la période d'essai.
+    ent = Entreprise(nom=data.entreprise.strip(), bpu={}, abonnement=Abonnement(statut='en_attente'))
     user = Utilisateur(email=data.email, nom=data.nom.strip(), mot_de_passe_hash=hacher_mot_de_passe(data.mot_de_passe),
                        entreprise=ent)
     db.add_all([ent, user])

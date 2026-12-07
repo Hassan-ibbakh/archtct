@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.config import BACKEND_DIR, SECRET_DEV, get_settings
 from app.database import creer_tables, engine
-from app.routers import auth, chiffrage, projets, referentiel
+from app.routers import abonnements, auth, chiffrage, projets, referentiel
 from app.services import analyse
 
 log = logging.getLogger('metre')
@@ -41,7 +41,8 @@ app = FastAPI(title='MÉTRIXIA – Métré du gros œuvre', version='0.1.0', lif
 app.add_middleware(CORSMiddleware, allow_origins=get_settings().cors_origines, allow_credentials=False,
                    allow_methods=['*'], allow_headers=['*'])
 
-for r in (auth.router, referentiel.router, projets.router, chiffrage.router):
+for r in (auth.router, referentiel.router, projets.router, chiffrage.router, abonnements.router,
+          abonnements.admin):
     app.include_router(r, prefix='/api')
 
 

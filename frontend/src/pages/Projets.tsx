@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
 import { envoyer, get } from '../api'
+import { useAbonnement } from '../abonnement'
 import { useAuth } from '../auth'
 import { date, LIBELLES_STATUT } from '../format'
 import { Calendrier, Dossier, Eclair, Fleche, Loupe, Plan, Plus } from '../components/Icones'
@@ -16,12 +17,15 @@ export default function Projets() {
   const naviguer = useNavigate()
   const { utilisateur } = useAuth()
   const projets = useQuery({ queryKey: ['projets'], queryFn: () => get<Projet[]>('/projets') })
+  const abonnement = useAbonnement()
+  const bloque = !!abonnement.data?.controle && !abonnement.data.etat.acces
   const [nom, setNom] = useState('')
   const [recherche, setRecherche] = useState('')
   const creer = useMutation({
     mutationFn: (n: string) => envoyer<Projet>('POST', '/projets', { nom: n }),
     onSuccess: (p) => {
       qc.invalidateQueries({ queryKey: ['projets'] })
+      qc.invalidateQueries({ queryKey: ['abonnement'] })
       naviguer(`/projets/${p.id}`)
     },
   })
@@ -48,9 +52,9 @@ export default function Projets() {
         <form className="bandeau-form" onSubmit={valider}>
           <label htmlFor="nouveau-projet">Nouveau projet</label>
           <div className="ligne-form">
-            <input id="nouveau-projet" placeholder="Ex. Immeuble R+2 Agadir" value={nom}
+            <input id="nouveau-projet" placeholder="Ex. Immeuble R+2 Agadir" value={nom} disabled={bloque}
               onChange={(e) => setNom(e.target.value)} maxLength={200} />
-            <button className="btn btn-orange" disabled={!nom.trim() || creer.isPending}>
+            <button className="btn btn-orange" disabled={bloque || !nom.trim() || creer.isPending}>
               <Plus taille={18} />Créer le projet
             </button>
           </div>
@@ -71,7 +75,9 @@ export default function Projets() {
 
       {projets.data?.length === 0 && (
         <EtatVide icone={<Dossier taille={40} />} titre="Aucun projet pour l'instant">
-          <p>Donnez un nom à votre premier projet dans le bandeau ci-dessus, puis déposez ses plans BET (PDF ou images).</p>
+          <p>{bloque
+            ? 'Vous pourrez créer vos projets dès que votre abonnement sera ouvert : voir la page Abonnement.'
+            : 'Donnez un nom à votre premier projet dans le bandeau ci-dessus, puis déposez ses plans BET (PDF ou images).'}</p>
         </EtatVide>
       )}
 

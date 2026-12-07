@@ -1,9 +1,10 @@
 """Modèle de données : entreprises (isolement des données), utilisateurs, projets, plans, analyses."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+from decimal import Decimal
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -22,6 +23,8 @@ class Entreprise(Base):
     cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=maintenant)
 
     utilisateurs: Mapped[list[Utilisateur]] = relationship(back_populates='entreprise')
+    abonnement: Mapped[Abonnement | None] = relationship(back_populates='entreprise', uselist=False,
+                                                          cascade='all, delete-orphan')
 
 
 class Utilisateur(Base):
@@ -82,3 +85,50 @@ class Analyse(Base):
     termine_le: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     projet: Mapped[Projet] = relationship(back_populates='analyses')
+
+
+# ------------------------------------------------------------ abonnements
+class Abonnement(Base):
+    """Abonnement d'une entreprise (un seul par entreprise). Créé « en_attente » à l'inscription."""
+    __tablename__ = 'abonnements'
+    id: Mapped[int] = mapped_column(primary_key=True)
+    entreprise_id: Mapped[int] = mapped_column(ForeignKey('entreprises.id', ondelete='CASCADE'), unique=True)
+    # en_attente (inscription à valider) | essai | actif | suspendu. « Expiré » se déduit de la date de fin.
+    statut: Mapped[str] = mapped_column(String(20), default='en_attente')
+    offre: Mapped[str] = mapped_column(String(30), default='')           # code de app.offres
+    periodicite: Mapped[str] = mapped_column(String(10), default='')     # mensuel | annuel
+    debut: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    fin: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    motif_suspension: Mapped[str] = mapped_column(Text, default='')
+    modifie_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=maintenant, onupdate=maintenant)
+
+    entreprise: Mapped[Entreprise] = relationship(back_populates='abonnement')
+
+
+class Paiement(Base):
+    """Paiement reçu (virement, chèque…) et enregistré par un administrateur."""
+    __tablename__ = 'paiements'
+    id: Mapped[int] = mapped_column(primary_key=True)
+    entreprise_id: Mapped[int] = mapped_column(ForeignKey('entreprises.id', ondelete='CASCADE'), index=True)
+    montant_ttc: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    mode: Mapped[str] = mapped_column(String(20))                         # virement | cheque | especes | carte | autre
+    date_paiement: Mapped[date] = mapped_column(Date)
+    reference: Mapped[str] = mapped_column(String(120), default='')
+    numero_facture: Mapped[str] = mapped_column(String(60), default='')
+    offre: Mapped[str] = mapped_column(String(30), default='')
+    periodicite: Mapped[str] = mapped_column(String(10), default='')
+    periode_debut: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    periode_fin: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    enregistre_par: Mapped[str] = mapped_column(String(254), default='')
+    cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=maintenant)
+
+
+class Consommation(Base):
+    """Pages de plans analysées par une entreprise pendant un mois civil (survit à la suppression des projets)."""
+    __tablename__ = 'consommations'
+    __table_args__ = (UniqueConstraint('entreprise_id', 'mois'),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    entreprise_id: Mapped[int] = mapped_column(ForeignKey('entreprises.id', ondelete='CASCADE'), index=True)
+    mois: Mapped[str] = mapped_column(String(7))                          # AAAA-MM
+    pages: Mapped[int] = mapped_column(Integer, default=0)
+    analyses: Mapped[int] = mapped_column(Integer, default=0)

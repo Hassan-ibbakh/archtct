@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -67,6 +67,7 @@ class UtilisateurOut(BaseModel):
     nom: str
     entreprise_id: int
     entreprise: str
+    admin: bool = False
 
 
 class ProjetIn(BaseModel):
@@ -131,3 +132,27 @@ class TeleversementOut(BaseModel):
 
 class ConfirmationIn(BaseModel):
     chemin: str = Field(min_length=1, max_length=400)
+
+
+# ------------------------------------------------------------ abonnements (administration)
+class EssaiIn(BaseModel):
+    jours: int = Field(default=14, ge=1, le=90)
+
+
+class PaiementIn(BaseModel):
+    montant_ttc: float = Field(gt=0, le=10_000_000)
+    mode: str = Field(pattern='^(virement|cheque|especes|carte|autre)$')
+    date_paiement: date
+    reference: str = Field(default='', max_length=120)
+    numero_facture: str = Field(default='', max_length=60)
+
+
+class ActivationIn(BaseModel):
+    """Active ou renouvelle une offre ; le paiement reçu peut être enregistré en même temps."""
+    offre: str = Field(min_length=1, max_length=30)
+    periodicite: str = Field(pattern='^(mensuel|annuel)$')
+    paiement: PaiementIn | None = None
+
+
+class SuspensionIn(BaseModel):
+    motif: str = Field(default='', max_length=500)

@@ -7,9 +7,11 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.database import get_db
 from app.models import Document, Projet, Utilisateur
 from app.security import jeton_a_jour, lire_jeton
+from app.services.abonnement import exiger_acces
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -49,3 +51,22 @@ def document_de_l_entreprise(document_id: int, user: UtilisateurCourant, db: DbS
 
 
 DocumentAutorise = Annotated[Document, Depends(document_de_l_entreprise)]
+
+
+def acces_complet(user: UtilisateurCourant, db: DbSession) -> Utilisateur:
+    """Actions qui créent ou modifient : réservées aux abonnements en cours (essai ou actif)."""
+    exiger_acces(db, user)
+    return user
+
+
+AccesComplet = Annotated[Utilisateur, Depends(acces_complet)]
+
+
+def administrateur(user: UtilisateurCourant) -> Utilisateur:
+    if not get_settings().est_admin(user.email):
+        # 404 : l'espace d'administration n'est pas révélé aux clients.
+        raise HTTPException(status.HTTP_404_NOT_FOUND, 'Introuvable.')
+    return user
+
+
+AdminCourant = Annotated[Utilisateur, Depends(administrateur)]

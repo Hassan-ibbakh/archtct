@@ -178,6 +178,9 @@ Variables d'environnement préfixées `METRE_` (ou fichier `backend/.env`) :
 | `METRE_EMAIL_EXPEDITEUR` | vide | Ex. `MÉTRIXIA <no-reply@votre-domaine.ma>`. Obligatoire avec `METRE_SMTP_HOTE` |
 | `METRE_URL_PUBLIQUE` | adresse Vercel, sinon 1re origine CORS | Adresse du site, utilisée dans le lien envoyé |
 | `METRE_REINITIALISATION_MINUTES` | 60 | Durée de validité du lien de réinitialisation |
+| `METRE_ADMINS` | vide | Adresses e-mail des administrateurs, séparées par des virgules (comptes déjà inscrits) |
+| `METRE_CONTROLE_ABONNEMENTS` | true | `false` ouvre toutes les fonctions à tous les comptes (développement) |
+| `METRE_ESSAI_JOURS` | 14 | Durée proposée pour un essai (modifiable à chaque validation) |
 
 ### Mot de passe oublié
 
@@ -190,6 +193,34 @@ puis redéploiement). `/api/sante` indique `email_disponible`.
 - La réponse est la même, que l'adresse ait un compte ou non. Une seule demande par adresse et par minute.
 - L'adresse du site vient de la configuration, jamais de l'en-tête `Host` de la requête : un lien piégé ne peut
   pas être fabriqué en changeant cet en-tête.
+
+## Abonnements
+
+Phase 1 : facture et virement (ou chèque), activation par un administrateur. Pas de paiement en ligne.
+
+1. **Inscription.** Le compte est créé « à valider ». Le client voit l'application et les offres, mais ne peut
+   rien créer.
+2. **Validation.** Dans *Administration*, l'administrateur ouvre l'essai (14 jours par défaut, 3 projets,
+   60 pages analysées par mois).
+3. **Souscription.** Le client choisit une offre ; M2N Link Solutions lui envoie la facture. À réception du
+   paiement, l'administrateur active l'offre (mensuelle ou annuelle) et enregistre le paiement : montant TTC,
+   mode, date, n° de facture, référence. Un renouvellement prolonge la période à partir de sa date de fin.
+4. **Échéance.** À la date de fin, l'abonnement passe « expiré ». L'administrateur peut aussi le suspendre, avec un
+   motif affiché au client.
+
+Un abonnement expiré, suspendu ou à valider **ne bloque jamais la consultation** : projets, métrés, DQE et
+audits restent visibles. Sont refusés (réponse 402) : créer ou renommer un projet, déposer des plans, lancer une
+analyse, modifier le métré ou les prix, exporter en Excel.
+
+Limites de chaque offre :
+
+- nombre de projets enregistrés en même temps ;
+- pages de plans analysées par mois civil. Relancer une analyse recompte ses pages, et supprimer un projet ne
+  rend pas les pages déjà consommées.
+
+Les **prix et les limites** sont regroupés dans [backend/app/offres.py](backend/app/offres.py). Les prix actuels
+sont des **exemples** à remplacer avant l'ouverture commerciale. Les administrateurs (`METRE_ADMINS`) ne sont
+soumis à aucune limite.
 
 ## Sécurité
 

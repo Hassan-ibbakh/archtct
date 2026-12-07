@@ -6,10 +6,11 @@ from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy import select
 
 from app import stockage_distant, storage
-from app.deps import DbSession, DocumentAutorise, ProjetAutorise, UtilisateurCourant
+from app.deps import AccesComplet, DbSession, DocumentAutorise, ProjetAutorise, UtilisateurCourant
 from app.models import Analyse, Document, Projet, maintenant
 from app.schemas import (AnalyseOut, ConfirmationIn, DocumentOut, ProjetIn, ProjetMaj, ProjetOut,
                          TeleversementIn, TeleversementOut)
+from app.services import abonnement as service_abonnement
 from app.services import analyse as service_analyse
 from app.config import get_settings
 from app.services import rendu
@@ -34,7 +35,8 @@ def lister(user: UtilisateurCourant, db: DbSession):
 
 
 @router.post('/projets', response_model=ProjetOut, status_code=status.HTTP_201_CREATED)
-def creer(data: ProjetIn, user: UtilisateurCourant, db: DbSession):
+def creer(data: ProjetIn, user: AccesComplet, db: DbSession):
+    service_abonnement.exiger_place_projet(db, user)
     p = Projet(entreprise_id=user.entreprise_id, nom=data.nom.strip(), description=data.description)
     db.add(p)
     db.commit()
@@ -47,7 +49,7 @@ def lire(projet: ProjetAutorise, db: DbSession):
 
 
 @router.patch('/projets/{projet_id}', response_model=ProjetOut)
-def modifier(data: ProjetMaj, projet: ProjetAutorise, db: DbSession):
+def modifier(data: ProjetMaj, projet: ProjetAutorise, _user: AccesComplet, db: DbSession):
     if data.nom is not None:
         projet.nom = data.nom.strip()
     if data.description is not None:
@@ -73,7 +75,7 @@ def documents(projet: ProjetAutorise):
 
 
 @router.post('/projets/{projet_id}/documents', response_model=list[DocumentOut], status_code=status.HTTP_201_CREATED)
-def deposer(projet: ProjetAutorise, db: DbSession, fichiers: list[UploadFile] = File(...)):
+def deposer(projet: ProjetAutorise, _user: AccesComplet, db: DbSession, fichiers: list[UploadFile] = File(...)):
     if len(projet.documents) + len(fichiers) > get_settings().fichiers_max_par_projet:
         raise HTTPException(status.HTTP_400_BAD_REQUEST,
                             f'{get_settings().fichiers_max_par_projet} fichiers maximum par projet.')
@@ -105,7 +107,7 @@ def deposer(projet: ProjetAutorise, db: DbSession, fichiers: list[UploadFile] = 
 
 @router.post('/projets/{projet_id}/documents/televersements', response_model=TeleversementOut,
              status_code=status.HTTP_201_CREATED)
-def preparer_televersement(data: TeleversementIn, projet: ProjetAutorise):
+def preparer_televersement(data: TeleversementIn, projet: ProjetAutorise, _user: AccesComplet):
     """Dépôt direct navigateur → Supabase Storage, étape 1 : lien signé pour un fichier."""
     if not stockage_distant.actif():
         raise HTTPException(status.HTTP_404_NOT_FOUND, 'Dépôt direct indisponible : utilisez le dépôt classique.')
@@ -117,7 +119,7 @@ def preparer_televersement(data: TeleversementIn, projet: ProjetAutorise):
 
 @router.post('/projets/{projet_id}/documents/confirmer', response_model=DocumentOut,
              status_code=status.HTTP_201_CREATED)
-def confirmer_televersement(data: ConfirmationIn, projet: ProjetAutorise, db: DbSession):
+def confirmer_televersement(data: ConfirmationIn, projet: ProjetAutorise, _user: AccesComplet, db: DbSession):
     """Étape 2 : le fichier envoyé est contrôlé (format, taille, pages) puis enregistré dans le projet."""
     if not stockage_distant.actif():
         raise HTTPException(status.HTTP_404_NOT_FOUND, 'Dépôt direct indisponible.')
@@ -168,14 +170,15 @@ def page(doc: DocumentAutorise, page: int, largeur: int = Query(1400, ge=200, le
 
 # ---------------------------------------------------------------- analyses
 @router.post('/projets/{projet_id}/analyses', response_model=AnalyseOut, status_code=status.HTTP_202_ACCEPTED)
-def lancer_analyse(projet: ProjetAutorise, db: DbSession):
+def lancer_analyse(projet: ProjetAutorise, user: AccesComplet, db: DbSession):
     if not projet.documents:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, 'Déposez d\'abord les plans du projet.')
     service_analyse.expirer_bloquees(db, projet.id)
     if any(a.statut in service_analyse.EN_COURS for a in projet.analyses):
         raise HTTPException(status.HTTP_409_CONFLICT, 'Une analyse est déjà en cours.')
-    a = Analyse(projet_id=projet.id, statut='en_attente', message='En attente…',
-                pages_total=sum(d.nb_pages for d in projet.documents))
+    pages = sum(d.nb_pages for d in projet.documents)
+    service_abonnement.reserver_pages(db, user, pages)     # quota mensuel de l'offre
+    a = Analyse(projet_id=projet.id, statut='en_attente', message='En attente…', pages_total=pages)
     db.add(a)
     db.commit()
     service_analyse.lancer(a.id)
