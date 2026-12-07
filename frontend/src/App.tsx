@@ -1,5 +1,7 @@
 import { Link, Navigate, Route, Routes } from 'react-router-dom'
 import { useAuth } from './auth'
+import Logo from './components/Logo'
+import Abonnements from './pages/Abonnements'
 import Connexion from './pages/Connexion'
 import Projets from './pages/Projets'
 import ProjetPage from './pages/Projet'
@@ -10,6 +12,7 @@ export default function App() {
   if (!utilisateur) {
     return (
       <Routes>
+        <Route path="/abonnements" element={<Abonnements />} />
         <Route path="*" element={<Connexion />} />
       </Routes>
     )
@@ -18,11 +21,8 @@ export default function App() {
     <div className="app">
       <header className="barre">
         <Link to="/projets" className="marque">
-          <span className="logo" aria-hidden>▦</span>
-          <span>
-            <strong>Agent IA – Métré du gros œuvre</strong>
-            <small>{utilisateur.entreprise}</small>
-          </span>
+          <Logo taille={32} />
+          <small className="marque-entreprise">{utilisateur.entreprise}</small>
         </Link>
         <div className="barre-droite">
           <span className="muted">{utilisateur.nom}</span>

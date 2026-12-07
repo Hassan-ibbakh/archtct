@@ -1,1 +1,1 @@
-"""Agent IA – Métré du Gros Œuvre : code de l'application."""
+"""MÉTRIXIA – Métré du gros œuvre : moteur métier (lecture des plans, métré, audit)."""

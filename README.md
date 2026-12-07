@@ -1,4 +1,6 @@
-# Agent IA – Métré du gros œuvre (version web)
+# MÉTRIXIA – Le métré intelligent, du plan au chiffrage
+
+Version web de l'Agent IA de métré du gros œuvre, éditée par M2N Link Solutions.
 
 Application web multi-entreprises : dépôt des plans BET (PDF vectoriels ou scannés, images), lecture automatique
 (nomenclatures, repères, quantités écrites, OCR), métré assisté des 13 postes du gros œuvre, bordereau des prix,

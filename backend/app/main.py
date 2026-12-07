@@ -36,7 +36,7 @@ async def cycle_de_vie(_app: FastAPI):
     yield
 
 
-app = FastAPI(title='Agent IA – Métré du gros œuvre', version='0.1.0', lifespan=cycle_de_vie,
+app = FastAPI(title='MÉTRIXIA – Métré du gros œuvre', version='0.1.0', lifespan=cycle_de_vie,
               docs_url='/api/docs', openapi_url='/api/openapi.json')
 app.add_middleware(CORSMiddleware, allow_origins=get_settings().cors_origines, allow_credentials=False,
                    allow_methods=['*'], allow_headers=['*'])

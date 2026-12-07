@@ -545,7 +545,7 @@ def export_excel(result, path, prix=None):
     wb = Workbook()
     ws = wb.active
     ws.title = 'Synthèse'
-    ws.append(['Agent IA – Métré du gros œuvre', 'Analyse automatique locale — NON CERTIFIÉE'])
+    ws.append(['MÉTRIXIA – Métré du gros œuvre', 'Analyse automatique locale — NON CERTIFIÉE'])
     ws.append(['Documents',result['fichiers']])
     ws.append(['Pages analysées',len(result['pages'])])
     ws.append(['OCR disponible', 'Oui' if result['ocr_disponible'] else 'Non'])
