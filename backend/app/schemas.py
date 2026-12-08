@@ -55,6 +55,13 @@ class Reinitialisation(BaseModel):
     _v_mdp = field_validator('mot_de_passe')(_mot_de_passe)
 
 
+class ChangementMotDePasse(BaseModel):
+    actuel: str = Field(min_length=1, max_length=200)
+    nouveau: str
+
+    _v_mdp = field_validator('nouveau')(_mot_de_passe)
+
+
 class Jeton(BaseModel):
     access_token: str
     token_type: str = 'bearer'

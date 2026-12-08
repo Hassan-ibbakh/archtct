@@ -3,9 +3,10 @@ import { Link, Navigate, NavLink, Route, Routes, useNavigate } from 'react-route
 import { get } from '../../api'
 import { useAuth } from '../../auth'
 import { initiales } from '../../format'
-import { Bascule, Bouclier, Personnes, Sortie, Tuiles } from '../../components/Icones'
+import { Bascule, Bouclier, Cadenas, Personnes, Sortie, Tuiles } from '../../components/Icones'
 import Logo from '../../components/Logo'
 import type { ListeAdmin } from '../../types'
+import MonCompte from '../MonCompte'
 import Clients from './Clients'
 import TableauDeBord from './TableauDeBord'
 
@@ -32,6 +33,7 @@ export default function EspaceAdmin() {
             <Personnes taille={20} /><span>Clients et abonnements</span>
             {aValider > 0 && <span className="compteur-nav" title={`${aValider} inscription(s) à valider`}>{aValider}</span>}
           </NavLink>
+          <NavLink to="/admin/compte"><Cadenas taille={20} /><span>Mon compte</span></NavLink>
         </nav>
 
         <span className="espace" />
@@ -43,10 +45,10 @@ export default function EspaceAdmin() {
 
         <div className="admin-utilisateur">
           <span className="avatar" aria-hidden>{initiales(utilisateur.nom)}</span>
-          <span className="utilisateur-texte">
+          <Link to="/admin/compte" className="utilisateur-texte" title="Mon compte : changer mon mot de passe">
             <strong>{utilisateur.nom}</strong>
             <small>{utilisateur.email}</small>
-          </span>
+          </Link>
           <button className="btn-barre btn-carre" onClick={() => { deconnexion(); navigate('/', { replace: true }) }}
             title="Se déconnecter" aria-label="Se déconnecter">
             <Sortie taille={18} />
@@ -59,6 +61,7 @@ export default function EspaceAdmin() {
           <Routes>
             <Route index element={<TableauDeBord />} />
             <Route path="clients" element={<Clients />} />
+            <Route path="compte" element={<MonCompte />} />
             <Route path="*" element={<Navigate to="/admin" replace />} />
           </Routes>
         </main>

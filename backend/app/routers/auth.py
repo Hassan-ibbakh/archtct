@@ -1,4 +1,5 @@
-"""Inscription (crée l'entreprise et son premier utilisateur), connexion, profil, mot de passe oublié."""
+"""Inscription (crée l'entreprise et son premier utilisateur), connexion, profil, changement de mot de passe,
+mot de passe oublié."""
 from __future__ import annotations
 
 from datetime import timedelta
@@ -11,8 +12,8 @@ from app import courriel
 from app.config import get_settings
 from app.deps import DbSession, UtilisateurCourant
 from app.models import Abonnement, Entreprise, Utilisateur
-from app.schemas import (Connexion, DemandeReinitialisation, Inscription, Jeton, Reinitialisation,
-                         UtilisateurOut)
+from app.schemas import (ChangementMotDePasse, Connexion, DemandeReinitialisation, Inscription, Jeton,
+                         Reinitialisation, UtilisateurOut)
 from app.security import (creer_jeton, creer_jeton_reinitialisation, hacher_mot_de_passe, jeton_a_jour,
                           lire_jeton_reinitialisation, verifier_mot_de_passe)
 from app.services import limites
@@ -63,6 +64,25 @@ def connexion(data: Connexion, request: Request, db: DbSession):
 @router.get('/moi', response_model=UtilisateurOut)
 def moi(user: UtilisateurCourant):
     return _out(user)
+
+
+@router.post('/mot-de-passe', response_model=Jeton)
+def changer_mot_de_passe(data: ChangementMotDePasse, request: Request, user: UtilisateurCourant, db: DbSession):
+    """Nouveau mot de passe, sur confirmation de l'actuel ; ferme les autres sessions et renvoie un jeton neuf."""
+    # Même compteur que la connexion : une session volée ne permet pas d'essayer des mots de passe sans limite.
+    ip = limites.adresse_ip(request)
+    limites.verifier_connexion(db, user.email, ip)
+    if not verifier_mot_de_passe(data.actuel, user.mot_de_passe_hash):
+        limites.enregistrer(db, *limites.cles_connexion(user.email, ip))
+        # 400 et non 401 : la session reste valide, seul le mot de passe saisi est faux.
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, 'Mot de passe actuel incorrect.')
+    if data.nouveau == data.actuel:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Le nouveau mot de passe doit être différent de l'actuel.")
+    limites.effacer(db, limites.cles_connexion(user.email, ip)[0])
+    user.mot_de_passe_hash = hacher_mot_de_passe(data.nouveau)
+    db.commit()
+    # Les jetons émis avec l'ancien mot de passe ne sont plus acceptés (voir deps.utilisateur_courant).
+    return Jeton(access_token=creer_jeton(user.id, user.mot_de_passe_hash))
 
 
 @router.post('/mot-de-passe-oublie', status_code=status.HTTP_202_ACCEPTED)

@@ -211,6 +211,12 @@ puis redéploiement). `/api/sante` indique `email_disponible`.
 - Le lien reçu ouvre `/reinitialiser`. Il expire après 60 minutes et ne sert qu'une fois : il porte une empreinte
   du mot de passe actuel, qui change dès qu'il est utilisé.
 - Changer de mot de passe ferme les autres sessions ouvertes sur le compte.
+
+### Changer son mot de passe
+
+- Page **Mon compte** (`/compte`, ou `/admin/compte` dans l'administration), accessible en cliquant sur son nom.
+- Le mot de passe actuel est demandé ; les erreurs comptent dans la limite des tentatives de connexion.
+- La session en cours reste ouverte (nouveau jeton), les autres sessions du compte sont fermées.
 - La réponse est la même, que l'adresse ait un compte ou non. Une seule demande par adresse et par minute
   (compteur en base, valable pour toutes les instances).
 - L'adresse du site vient de la configuration, jamais de l'en-tête `Host` de la requête : un lien piégé ne peut

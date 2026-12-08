@@ -8,6 +8,7 @@ import { Chargement } from './components/Ui'
 import AbonnementPage from './pages/Abonnement'
 import Abonnements from './pages/Abonnements'
 import EspaceAdmin from './pages/admin/EspaceAdmin'
+import MonCompte from './pages/MonCompte'
 import Connexion from './pages/Connexion'
 import Projets from './pages/Projets'
 import Reinitialiser from './pages/Reinitialiser'
@@ -62,13 +63,13 @@ function EspaceClient() {
               <Bouclier taille={18} /><span>Administration</span>
             </Link>
           )}
-          <div className="utilisateur">
+          <NavLink to="/compte" className="utilisateur" title="Mon compte : changer mon mot de passe">
             <span className="avatar" aria-hidden>{initiales(utilisateur.nom)}</span>
             <span className="utilisateur-texte">
               <strong>{utilisateur.nom}</strong>
               <small>{utilisateur.email}</small>
             </span>
-          </div>
+          </NavLink>
           <button className="btn-barre" onClick={() => { deconnexion(); navigate('/', { replace: true }) }} title="Se déconnecter">
             <Sortie taille={20} /><span>Se déconnecter</span>
           </button>
@@ -80,6 +81,7 @@ function EspaceClient() {
           <Route path="/projets" element={<Projets />} />
           <Route path="/projets/:id" element={<ProjetPage />} />
           <Route path="/abonnement" element={<AbonnementPage />} />
+          <Route path="/compte" element={<MonCompte />} />
           {/* Après connexion (« / ») : l'administrateur arrive dans l'administration, le client dans ses projets. */}
           <Route path="*" element={<Navigate to={utilisateur.admin ? '/admin' : '/projets'} replace />} />
         </Routes>

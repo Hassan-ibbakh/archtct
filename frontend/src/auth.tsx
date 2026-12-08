@@ -10,6 +10,8 @@ interface Contexte {
   inscription: (donnees: { email: string; mot_de_passe: string; nom: string; entreprise: string }) => Promise<void>
   /** Nouveau mot de passe à partir du lien reçu par e-mail ; ouvre la session. */
   reinitialiser: (jetonLien: string, motDePasse: string) => Promise<void>
+  /** Change le mot de passe ; la session continue avec le nouveau jeton, les autres sont fermées. */
+  changerMotDePasse: (actuel: string, nouveau: string) => Promise<void>
   deconnexion: () => void
 }
 
@@ -55,6 +57,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       reinitialiser: async (jetonLien, mot_de_passe) => {
         const r = await envoyer<{ access_token: string }>('POST', '/auth/reinitialiser', { jeton: jetonLien, mot_de_passe })
+        await ouvrirSession(r.access_token)
+      },
+      changerMotDePasse: async (actuel, nouveau) => {
+        const r = await envoyer<{ access_token: string }>('POST', '/auth/mot-de-passe', { actuel, nouveau })
         await ouvrirSession(r.access_token)
       },
     }),
