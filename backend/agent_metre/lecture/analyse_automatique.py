@@ -26,7 +26,7 @@ from agent_metre.audit.couverture_bet import couverture_postes
 from agent_metre.audit.audit_bet_local import audit_dossier
 from types import SimpleNamespace
 from openpyxl import Workbook
-from openpyxl.styles import Font, PatternFill, Alignment
+from openpyxl.styles import Font, PatternFill
 
 LABEL = re.compile(r'(?<![A-Z0-9])(?:SE|S)\s*[-.]?\s*(\d{1,2})(?![A-Z0-9])', re.I)
 # Intentionally accept only explicit metre-scale rows; no cm guessing.

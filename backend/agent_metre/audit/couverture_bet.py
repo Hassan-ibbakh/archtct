@@ -5,8 +5,6 @@ Cette table explique pourquoi un poste ne peut PAS être chiffré avec les seule
 preuves actuellement extraites.
 """
 from __future__ import annotations
-import re
-from collections import defaultdict
 
 POSTE_BESOINS = {
     'Fouilles et terrassement': 'Profondeurs de fouille, largeur/excédents et nature des terrassements non établis ; le plan de fondation ne suffit pas.',

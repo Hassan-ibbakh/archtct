@@ -15,7 +15,7 @@ Règles :
 from __future__ import annotations
 
 import math
-from agent_metre.calcul.core_v7 import calc_acier
+from agent_metre.calcul.acier import calc_acier
 
 # Noms identiques à recap_gros_oeuvre.POSTES (ne pas renommer).
 P_FOUILLES = 'Fouilles et terrassement'
@@ -234,7 +234,7 @@ def _lire_ligne(cat, row):
         try:
             x = nombre(raw)
         except ValueError:
-            raise LigneInvalide(f'{label} : « {_texte(raw)} » n\'est pas un nombre')
+            raise LigneInvalide(f'{label} : « {_texte(raw)} » n\'est pas un nombre') from None
         if kind == 'num0':
             x = 0.0 if x is None else x
             if x < 0:

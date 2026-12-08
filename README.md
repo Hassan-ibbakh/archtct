@@ -27,9 +27,11 @@ stockage   ── data/fichiers/projets/<projet>/<document>/<plan>
 | Dossier | Contenu |
 |---|---|
 | `backend/agent_metre/` | Moteur métier V14 (lecture des plans, métré assisté, récapitulatif, audit) |
-| `backend/app/` | API FastAPI : `config`, `models`, `schemas`, `security`, `deps`, `storage`, `routers/`, `services/` |
-| `backend/tests/` | Tests de l'API (parcours complet sur le plan de test, isolation entre entreprises, dépôts refusés) |
-| `frontend/src/` | Interface : `pages/` (connexion, projets, projet) et `components/` (plans, métré, BPU, DQE, audit) |
+| `backend/app/` | API FastAPI : `config`, `models`, `schemas`, `security`, `deps`, `erreurs`, `routers/`, `services/` |
+| `backend/migrations/` | Migrations du schéma de la base (Alembic), appliquées au démarrage |
+| `backend/tests/` | Tests de l'API (parcours complet, isolation entre entreprises, abonnements, sécurité, migrations) |
+| `frontend/src/` | Interface : `pages/` (connexion, projets, projet, abonnement, `admin/`) et `components/` |
+| `.github/workflows/` | Contrôles automatiques à chaque envoi sur GitHub |
 | `exemples/` | Plans de test vectoriel et scanné, avec les résultats attendus |
 
 Chaque entreprise a ses utilisateurs, ses projets et son bordereau des prix. Un utilisateur ne voit jamais les données
@@ -57,17 +59,35 @@ semelles lues sur les plans ». Le résultat attendu est 14,04 m³ de béton de 
 `exemples/RESULTATS_ATTENDUS.txt`). Avec `exemples/PLANS_TEST_SCANNE.pdf`, les nombres sont proposés et il faut les
 confirmer ligne par ligne (voir « Plans scannés » ci-dessous).
 
-## Tests
+## Tests et contrôles
 
 ```bat
 cd backend
 set PYTHONUTF8=1
+.venv\Scripts\ruff check . ..\api ..\outils
 .venv\Scripts\python -m pytest -q
 cd ..\frontend
 npm run build
 ```
 
-`npm run build` fait d'abord la vérification des types TypeScript, puis la compilation.
+`ruff` analyse le code Python (règles dans `backend/ruff.toml`). `npm run build` fait d'abord la vérification des
+types TypeScript, puis la compilation. Les mêmes contrôles tournent sur GitHub à chaque envoi sur `main` et à chaque
+demande de fusion (`.github/workflows/controles.yml`).
+
+## Base de données : migrations
+
+Le schéma est décrit par `backend/app/models.py` et appliqué par les migrations Alembic de `backend/migrations/`,
+**automatiquement au démarrage** de l'API (un verrou PostgreSQL évite que deux instances migrent en même temps).
+Une base créée avant Alembic est reconnue et reprise sans rien recréer.
+
+Pour faire évoluer le schéma, depuis `backend/` :
+
+```bat
+.venv\Scripts\alembic revision --autogenerate -m "description du changement"
+```
+
+Relire le fichier créé dans `migrations/versions/`, puis lancer les tests : `test_migrations.py` vérifie que les
+migrations reproduisent exactement `models.py`.
 
 ## Production (Docker)
 
@@ -163,7 +183,7 @@ Variables d'environnement préfixées `METRE_` (ou fichier `backend/.env`) :
 | Variable | Défaut | Rôle |
 |---|---|---|
 | `METRE_DATABASE_URL` | SQLite `backend/data/metre.db` | Ex. `postgresql+psycopg://user:mdp@hote:5432/metre` |
-| `METRE_SECRET_KEY` | clé de développement | **Obligatoire en production**, 32 caractères minimum (avertissement au démarrage sinon) |
+| `METRE_SECRET_KEY` | clé de développement | **Obligatoire en production**, 32 caractères minimum : sans elle, le serveur refuse de démarrer (sur Vercel ou avec PostgreSQL) |
 | `METRE_STOCKAGE_DIR` | `backend/data/fichiers` | Dossier des plans déposés |
 | `METRE_JETON_MINUTES` | 720 | Durée d'une session |
 | `METRE_OCR_ZOOM` | 2 | Agrandissement des pages scannées avant OCR. Valeur retenue par le banc d'essai : 3 était moins bon |
@@ -178,7 +198,8 @@ Variables d'environnement préfixées `METRE_` (ou fichier `backend/.env`) :
 | `METRE_EMAIL_EXPEDITEUR` | vide | Ex. `MÉTRIXIA <no-reply@votre-domaine.ma>`. Obligatoire avec `METRE_SMTP_HOTE` |
 | `METRE_URL_PUBLIQUE` | adresse Vercel, sinon 1re origine CORS | Adresse du site, utilisée dans le lien envoyé |
 | `METRE_REINITIALISATION_MINUTES` | 60 | Durée de validité du lien de réinitialisation |
-| `METRE_ADMINS` | vide | Adresses e-mail des administrateurs, séparées par des virgules (comptes déjà inscrits) |
+| `METRE_ADMINS` | vide | Adresses e-mail des administrateurs, séparées par des virgules. Créer le compte **avant** de déclarer l'adresse : une adresse déclarée sans compte est réservée et refusée à l'inscription |
+| `METRE_DOCS_API` | true (false sur Vercel) | Documentation interactive de l'API sur `/api/docs` |
 | `METRE_CONTROLE_ABONNEMENTS` | true | `false` ouvre toutes les fonctions à tous les comptes (développement) |
 | `METRE_ESSAI_JOURS` | 14 | Durée proposée pour un essai (modifiable à chaque validation) |
 
@@ -190,7 +211,8 @@ puis redéploiement). `/api/sante` indique `email_disponible`.
 - Le lien reçu ouvre `/reinitialiser`. Il expire après 60 minutes et ne sert qu'une fois : il porte une empreinte
   du mot de passe actuel, qui change dès qu'il est utilisé.
 - Changer de mot de passe ferme les autres sessions ouvertes sur le compte.
-- La réponse est la même, que l'adresse ait un compte ou non. Une seule demande par adresse et par minute.
+- La réponse est la même, que l'adresse ait un compte ou non. Une seule demande par adresse et par minute
+  (compteur en base, valable pour toutes les instances).
 - L'adresse du site vient de la configuration, jamais de l'en-tête `Host` de la requête : un lien piégé ne peut
   pas être fabriqué en changeant cet en-tête.
 
@@ -239,7 +261,17 @@ soumis à aucune limite.
 
 ## Sécurité
 
-- Mots de passe hachés avec bcrypt ; sessions par jeton JWT signé (HS256).
+- Mots de passe hachés avec bcrypt ; sessions par jeton JWT signé (HS256). Le serveur refuse de démarrer en
+  production avec la clé d'exemple ou une clé trop courte.
+- **Tentatives de connexion limitées** : après 5 échecs en 15 minutes sur une adresse e-mail (ou 30 depuis une même
+  machine), la connexion est refusée (429) jusqu'à la fin de la fenêtre. Compteur en base (table `tentatives`),
+  valable pour toutes les instances Vercel.
+- **Administrateurs** : droits accordés par `METRE_ADMINS`. L'inscription publique refuse une adresse déclarée
+  administrateur, l'adresse e-mail n'étant pas vérifiée à l'inscription.
+- En-têtes de sécurité sur toutes les réponses (`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`) et
+  politique de contenu (`Content-Security-Policy`) sur l'interface, dans `vercel.json`, `nginx.conf` et l'API.
+- Documentation de l'API (`/api/docs`) masquée en production.
+- Erreurs de saisie renvoyées en français (`app/erreurs.py`).
 - Contrôle d'accès par entreprise sur chaque projet, document et analyse.
 - Dépôts contrôlés : extension, signature réelle du fichier (PDF, PNG, JPEG, TIFF, BMP), taille, noms de
   fichiers nettoyés, aucun chemin hors du dossier de stockage.
@@ -251,11 +283,9 @@ soumis à aucune limite.
 - **Un seul processus API.** Les analyses tournent dans le processus de l'API. Une analyse interrompue par un
   redémarrage est marquée « Erreur » avec le message « relancez-la » ; elle n'est pas relancée automatiquement. Pour plusieurs serveurs, il faudra passer à une file de tâches
   (Redis + RQ ou Celery) : seul `app/services/analyse.py` est à adapter.
-- **Pas d'outils d'administration.** Il n'y a pas encore d'invitation de collègues dans une entreprise, de
-  réinitialisation de mot de passe ni de rôles. Le modèle de données le permet déjà : `Utilisateur` est rattaché à
-  `Entreprise`.
-- **Pas de migrations.** Les tables sont créées au démarrage. Ajouter Alembic avant la première évolution du
-  schéma en production.
+- **Un utilisateur par entreprise.** Pas encore d'invitation de collègues ni de rôles dans une entreprise. Le
+  modèle de données le permet déjà : `Utilisateur` est rattaché à `Entreprise`.
+- **Adresse e-mail non vérifiée à l'inscription.** À ajouter avec l'envoi d'e-mails (lien de confirmation).
 - **Comptages indicatifs.** Les comptages de repères restent à vérifier par le métreur, comme dans la version
   bureau. Sur un scan, ils doivent en plus être confirmés ligne par ligne. Un repère posé sur des hachures est
   souvent manqué.

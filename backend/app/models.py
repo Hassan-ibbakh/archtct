@@ -132,3 +132,15 @@ class Consommation(Base):
     mois: Mapped[str] = mapped_column(String(7))                          # AAAA-MM
     pages: Mapped[int] = mapped_column(Integer, default=0)
     analyses: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class Tentative(Base):
+    """Tentatives limitées dans le temps (connexions échouées, demandes de réinitialisation).
+
+    En base plutôt qu'en mémoire : en serverless, chaque instance a sa propre mémoire.
+    """
+    __tablename__ = 'tentatives'
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    cle: Mapped[str] = mapped_column(String(300), index=True)       # ex. « connexion:email », « connexion-ip:1.2.3.4 »
+    moment: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=maintenant, index=True)

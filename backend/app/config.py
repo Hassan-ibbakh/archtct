@@ -1,6 +1,7 @@
 """Configuration de l'API (variables d'environnement préfixées METRE_, ou fichier backend/.env)."""
 from __future__ import annotations
 
+import os
 from functools import lru_cache
 from pathlib import Path
 
@@ -9,6 +10,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = BACKEND_DIR / 'data'
 SECRET_DEV = 'dev-uniquement-a-changer-en-production'
+# Valeurs d'exemple (code, .env.example) : jamais acceptées en production.
+SECRETS_EXEMPLE = {SECRET_DEV, 'remplacer-par-une-cle-aleatoire-de-48-caracteres-minimum'}
 
 
 class Settings(BaseSettings):
@@ -62,6 +65,16 @@ class Settings(BaseSettings):
     # Ils accèdent à l'espace d'administration et ne sont soumis à aucune limite.
     admins: str = ''
     essai_jours: int = 14
+
+    # Documentation interactive de l'API (/api/docs) : utile en développement, masquée en production
+    # (elle listerait les routes d'administration).
+    docs_api: bool = True
+
+    def en_production(self) -> bool:
+        return bool(os.environ.get('VERCEL')) or not self.database_url.startswith('sqlite')
+
+    def cle_secrete_faible(self) -> bool:
+        return self.secret_key in SECRETS_EXEMPLE or len(self.secret_key) < 32
 
     def est_admin(self, email: str) -> bool:
         return email.strip().lower() in {a.strip().lower() for a in self.admins.split(',') if a.strip()}

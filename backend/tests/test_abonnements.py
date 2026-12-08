@@ -18,13 +18,14 @@ ADMIN = 'admin-metrixia@exemple.ma'
 @pytest.fixture
 def controle(client, monkeypatch):
     """Contrôle des abonnements actif, un compte administrateur."""
+    # Le compte existe avant d'être déclaré administrateur (une adresse déclarée sans compte est réservée).
+    r = client.post('/api/auth/inscription', json={'email': ADMIN, 'mot_de_passe': 'motdepasseadmin',
+                                                   'nom': 'Admin', 'entreprise': 'M2N Link Solutions'})
+    if r.status_code == 409:
+        r = client.post('/api/auth/connexion', json={'email': ADMIN, 'mot_de_passe': 'motdepasseadmin'})
     s = get_settings()
     monkeypatch.setattr(s, 'controle_abonnements', True)
     monkeypatch.setattr(s, 'admins', f' {ADMIN.upper()} , autre@exemple.ma')
-    r = client.post('/api/auth/connexion', json={'email': ADMIN, 'mot_de_passe': 'motdepasseadmin'})
-    if r.status_code != 200:
-        r = client.post('/api/auth/inscription', json={'email': ADMIN, 'mot_de_passe': 'motdepasseadmin',
-                                                       'nom': 'Admin', 'entreprise': 'M2N Link Solutions'})
     return {'Authorization': f"Bearer {r.json()['access_token']}"}
 
 

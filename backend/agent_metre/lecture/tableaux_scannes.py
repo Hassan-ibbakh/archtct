@@ -8,8 +8,8 @@ import cv2
 import numpy as np
 import subprocess
 import tempfile
+from itertools import pairwise
 from pathlib import Path
-from collections import Counter
 
 
 def clusters(values, tolerance=5):
@@ -100,7 +100,7 @@ def extract_scanned_tables(gray,exe):
     for grid in grid_candidates(gray):
         rows,cols=grid['rows'],grid['cols']
         # Repère, A, B, Ht are normally first four columns in a structural nomenclature.
-        for y0,y1 in zip(rows,rows[1:]):
+        for y0,y1 in pairwise(rows):
             cell_text=[]
             for c in range(4):
                 if c+1>=len(cols):break
@@ -109,7 +109,7 @@ def extract_scanned_tables(gray,exe):
                 cell_text.append(cell_ocr(crop,exe,8 if c==0 else (10 if c==3 else 7)))
             if len(cell_text)!=4:continue
             rep=normalized_rep(cell_text[0])
-            parsed=[normalized_number(raw,k) for raw,k in zip(cell_text[1:],('a','b','h'))]
+            parsed=[normalized_number(raw,k) for raw,k in zip(cell_text[1:],('a','b','h'),strict=True)]
             nums=[n for n,u in parsed]
             valid=rep and all(v is not None for v in nums)
             if rep or any(cell_text):

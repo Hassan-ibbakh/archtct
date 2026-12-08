@@ -1,0 +1,18 @@
+# Contrôle du code Python (ruff), lancé à chaque envoi sur GitHub (.github/workflows/controles.yml).
+# En local, depuis backend/ :  ruff check .
+line-length = 120
+target-version = "py312"
+
+[lint]
+# Erreurs (F, E9), pièges courants (B), sécurité (S).
+select = ["F", "E9", "B", "S"]
+ignore = [
+    "B008",   # File(...) en valeur par défaut : idiome de FastAPI
+    "S101",   # assert : utilisé par les tests
+    "S105",   # faux positifs sur des noms comme « token_type »
+    "S108",   # /tmp : seul dossier inscriptible sur Vercel (api/index.py)
+    "S603",   # subprocess : appels à Tesseract avec des arguments construits par le programme
+]
+
+[lint.per-file-ignores]
+"tests/**" = ["S"]

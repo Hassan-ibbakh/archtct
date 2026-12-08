@@ -1,11 +1,10 @@
 """Inscription (crée l'entreprise et son premier utilisateur), connexion, profil, mot de passe oublié."""
 from __future__ import annotations
 
-import threading
-import time
+from datetime import timedelta
 from urllib.parse import quote
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Request, status
 from sqlalchemy import select
 
 from app import courriel
@@ -16,6 +15,7 @@ from app.schemas import (Connexion, DemandeReinitialisation, Inscription, Jeton,
                          UtilisateurOut)
 from app.security import (creer_jeton, creer_jeton_reinitialisation, hacher_mot_de_passe, jeton_a_jour,
                           lire_jeton_reinitialisation, verifier_mot_de_passe)
+from app.services import limites
 
 router = APIRouter(prefix='/auth', tags=['Authentification'])
 
@@ -23,9 +23,7 @@ router = APIRouter(prefix='/auth', tags=['Authentification'])
 MESSAGE_DEMANDE = ("Si un compte MÉTRIXIA existe pour cette adresse, un e-mail vient d'être envoyé avec un lien "
                    "pour choisir un nouveau mot de passe. Pensez à regarder dans les courriers indésirables.")
 LIEN_INVALIDE = 'Ce lien de réinitialisation est invalide ou a expiré. Demandez-en un nouveau.'
-INTERVALLE_DEMANDES_S = 60          # au plus un e-mail par minute et par adresse (par instance du serveur)
-_dernieres_demandes: dict[str, float] = {}
-_verrou = threading.Lock()
+INTERVALLE_DEMANDES = timedelta(minutes=1)     # au plus un e-mail par minute et par adresse
 
 
 def _out(u: Utilisateur) -> UtilisateurOut:
@@ -37,6 +35,10 @@ def _out(u: Utilisateur) -> UtilisateurOut:
 def inscription(data: Inscription, db: DbSession):
     if db.scalar(select(Utilisateur).where(Utilisateur.email == data.email)):
         raise HTTPException(status.HTTP_409_CONFLICT, 'Un compte existe déjà avec cette adresse e-mail.')
+    if get_settings().est_admin(data.email):
+        # Adresse déclarée administrateur (METRE_ADMINS) sans compte : l'inscription publique n'en fait pas
+        # un administrateur (l'adresse n'est pas vérifiée). Créer le compte d'abord, puis le déclarer.
+        raise HTTPException(status.HTTP_403_FORBIDDEN, 'Cette adresse e-mail est réservée : contactez MÉTRIXIA.')
     # Compte à valider par un administrateur avant la période d'essai.
     ent = Entreprise(nom=data.entreprise.strip(), bpu={}, abonnement=Abonnement(statut='en_attente'))
     user = Utilisateur(email=data.email, nom=data.nom.strip(), mot_de_passe_hash=hacher_mot_de_passe(data.mot_de_passe),
@@ -47,27 +49,20 @@ def inscription(data: Inscription, db: DbSession):
 
 
 @router.post('/connexion', response_model=Jeton)
-def connexion(data: Connexion, db: DbSession):
+def connexion(data: Connexion, request: Request, db: DbSession):
+    ip = limites.adresse_ip(request)
+    limites.verifier_connexion(db, data.email, ip)
     user = db.scalar(select(Utilisateur).where(Utilisateur.email == data.email))
     if user is None or not verifier_mot_de_passe(data.mot_de_passe, user.mot_de_passe_hash):
+        limites.enregistrer(db, *limites.cles_connexion(data.email, ip))
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, 'E-mail ou mot de passe incorrect.')
+    limites.effacer(db, limites.cles_connexion(data.email, ip)[0])
     return Jeton(access_token=creer_jeton(user.id, user.mot_de_passe_hash))
 
 
 @router.get('/moi', response_model=UtilisateurOut)
 def moi(user: UtilisateurCourant):
     return _out(user)
-
-
-def _demande_trop_proche(email: str) -> bool:
-    maintenant = time.monotonic()
-    with _verrou:
-        for k in [k for k, t in _dernieres_demandes.items() if maintenant - t > INTERVALLE_DEMANDES_S]:
-            del _dernieres_demandes[k]
-        if email in _dernieres_demandes:
-            return True
-        _dernieres_demandes[email] = maintenant
-        return False
 
 
 @router.post('/mot-de-passe-oublie', status_code=status.HTTP_202_ACCEPTED)
@@ -78,7 +73,9 @@ def mot_de_passe_oublie(data: DemandeReinitialisation, db: DbSession):
                             "L'envoi d'e-mails n'est pas encore configuré : contactez l'administrateur "
                             'de votre compte entreprise.')
     user = db.scalar(select(Utilisateur).where(Utilisateur.email == data.email))
-    if user is not None and not _demande_trop_proche(user.email):
+    cle = f'reinitialisation:{data.email}'
+    if user is not None and not limites.nombre(db, cle, INTERVALLE_DEMANDES):
+        limites.enregistrer(db, cle)
         jeton = creer_jeton_reinitialisation(user.id, user.mot_de_passe_hash)
         lien = f'{courriel.url_publique()}/reinitialiser?jeton={quote(jeton)}'
         sujet, texte, html_ = courriel.message_reinitialisation(user.nom, lien, get_settings().reinitialisation_minutes)

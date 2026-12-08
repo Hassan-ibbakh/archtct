@@ -4,6 +4,8 @@ Même assemblage que la fenêtre de l'application de bureau (_analysis_for_recap
 """
 from __future__ import annotations
 
+import math
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -43,7 +45,7 @@ def bpu_propre(bpu: dict | None) -> dict[str, float]:
                 v = float(prix)
             except (TypeError, ValueError):
                 continue
-            if v >= 0 and v == v and v != float('inf'):
+            if math.isfinite(v) and v >= 0:
                 out[poste] = v
     return out
 

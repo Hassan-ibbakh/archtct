@@ -6,6 +6,7 @@ opencv-python-headless>=4.10,<5
 fastapi>=0.115,<1
 python-multipart>=0.0.9
 sqlalchemy>=2.0,<3
+alembic>=1.13,<2
 pydantic-settings>=2.4,<3
 pyjwt>=2.9,<3
 bcrypt>=4.2,<6

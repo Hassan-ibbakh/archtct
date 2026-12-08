@@ -10,25 +10,36 @@ import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.config import BACKEND_DIR, SECRET_DEV, get_settings
-from app.database import creer_tables, engine
+from app.config import BACKEND_DIR, get_settings
+from app.database import engine, preparer_base
+from app.erreurs import erreurs_de_validation
 from app.routers import abonnements, auth, chiffrage, projets, referentiel
 from app.services import analyse
 
 log = logging.getLogger('metre')
 
+# Clé de signature des sessions : une clé connue permettrait de fabriquer une session administrateur.
+if get_settings().cle_secrete_faible():
+    if get_settings().en_production():
+        raise RuntimeError('METRE_SECRET_KEY absente, trop courte (32 caractères minimum) ou égale à la valeur '
+                           "d'exemple : le serveur refuse de démarrer en production.")
+    log.warning('METRE_SECRET_KEY absente ou trop courte : acceptable en développement seulement.')
+
+# Politique de contenu de l'interface (même valeur dans vercel.json pour l'hébergement Vercel).
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+       "font-src 'self'; connect-src 'self' https://*.supabase.co; object-src 'none'; base-uri 'self'; "
+       "form-action 'self'; frame-ancestors 'none'")
+
 
 @asynccontextmanager
 async def cycle_de_vie(_app: FastAPI):
-    cle = get_settings().secret_key
-    if cle == SECRET_DEV or len(cle) < 32:
-        log.warning('METRE_SECRET_KEY absente ou trop courte (32 caractères minimum) : à définir en production.')
-    creer_tables()
+    preparer_base()
     if not get_settings().analyse_synchrone:
         # Serveur unique (threads) : ce qui était « en cours » a été interrompu par le redémarrage.
         # En serverless, d'autres instances peuvent analyser en ce moment : on s'en remet à expirer_bloquees().
@@ -36,10 +47,32 @@ async def cycle_de_vie(_app: FastAPI):
     yield
 
 
+_docs = get_settings().docs_api
 app = FastAPI(title='MÉTRIXIA – Métré du gros œuvre', version='0.1.0', lifespan=cycle_de_vie,
-              docs_url='/api/docs', openapi_url='/api/openapi.json')
+              docs_url='/api/docs' if _docs else None, redoc_url=None,
+              openapi_url='/api/openapi.json' if _docs else None)
 app.add_middleware(CORSMiddleware, allow_origins=get_settings().cors_origines, allow_credentials=False,
                    allow_methods=['*'], allow_headers=['*'])
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_en_francais(_request: Request, exc: RequestValidationError):
+    """Erreurs de saisie (422) en français : « Mot de passe : 8 caractères minimum »."""
+    erreurs = erreurs_de_validation(exc.errors())
+    return JSONResponse(status_code=422, content={
+        'detail': ' ; '.join(f"{e['champ']} : {e['message']}" if e['champ'] else e['message'] for e in erreurs),
+        'erreurs': erreurs})
+
+
+@app.middleware('http')
+async def entetes_de_securite(request: Request, call_next):
+    reponse = await call_next(request)
+    reponse.headers.setdefault('X-Content-Type-Options', 'nosniff')
+    reponse.headers.setdefault('X-Frame-Options', 'DENY')
+    reponse.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
+    if not request.url.path.startswith('/api/'):
+        reponse.headers.setdefault('Content-Security-Policy', CSP)
+    return reponse
 
 for r in (auth.router, referentiel.router, projets.router, chiffrage.router, abonnements.router,
           abonnements.admin):

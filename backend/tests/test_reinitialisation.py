@@ -10,7 +10,6 @@ import pytest
 
 from app import courriel
 from app.config import get_settings
-from app.routers import auth as routes_auth
 from tests.conftest import nouveau_compte
 
 
@@ -21,7 +20,6 @@ def boite(monkeypatch):
     monkeypatch.setattr(s, 'smtp_hote', 'smtp.exemple.ma')
     monkeypatch.setattr(s, 'email_expediteur', 'MÉTRIXIA <no-reply@exemple.ma>')
     monkeypatch.setattr(s, 'url_publique', 'https://metrixia.exemple.ma')
-    routes_auth._dernieres_demandes.clear()
     envoyes = []
     monkeypatch.setattr(courriel, 'envoyer', lambda dest, sujet, texte, html_: envoyes.append(
         {'a': dest, 'sujet': sujet, 'texte': texte, 'html': html_}))
@@ -100,7 +98,6 @@ def test_echec_smtp_meme_reponse(client, monkeypatch):
     s = get_settings()
     monkeypatch.setattr(s, 'smtp_hote', 'smtp.exemple.ma')
     monkeypatch.setattr(s, 'email_expediteur', 'no-reply@exemple.ma')
-    routes_auth._dernieres_demandes.clear()
     _compte(client, 'panne@exemple.ma')
 
     def panne(*_):

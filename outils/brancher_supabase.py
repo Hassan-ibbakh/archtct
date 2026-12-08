@@ -77,13 +77,13 @@ def main() -> None:
     from sqlalchemy import inspect, text
 
     from app import stockage_distant as sd
-    from app.database import creer_tables, engine
+    from app.database import engine, preparer_base
 
     etape('Base de données PostgreSQL')
     with engine.connect() as c:
         version = c.execute(text('select version()')).scalar()
     print('  ✔ connexion :', version.split(',')[0])
-    creer_tables()
+    preparer_base()
     tables = sorted(inspect(engine).get_table_names())
     print('  ✔ tables :', ', '.join(tables))
     with engine.connect() as c:

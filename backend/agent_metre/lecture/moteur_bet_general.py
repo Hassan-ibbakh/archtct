@@ -6,7 +6,7 @@ pas une preuve technique que tous les ouvrages ont été identifiés.
 """
 from __future__ import annotations
 import re
-from collections import defaultdict, Counter
+from collections import defaultdict
 
 REPERES = re.compile(r'^S(?:E)?\s*[-.]?\s*\d{1,3}$', re.I)
 TRIPLE = re.compile(r'(?<!\d)(\d{1,4}(?:[.,]\d{1,3})?)\s*[x×X]\s*(\d{1,4}(?:[.,]\d{1,3})?)\s*[x×X]\s*(\d{1,3}(?:[.,]\d{1,3})?)(?:\s*/\s*(\d{1,3}(?:[.,]\d{1,3})?))?(?!\d)')

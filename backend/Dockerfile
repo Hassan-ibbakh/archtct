@@ -17,6 +17,8 @@ RUN pip install -r requirements.txt
 
 COPY agent_metre ./agent_metre
 COPY app ./app
+COPY migrations ./migrations
+COPY alembic.ini .
 
 RUN useradd --create-home --uid 1000 metre && mkdir -p /app/data/fichiers && chown -R metre /app/data
 USER metre
