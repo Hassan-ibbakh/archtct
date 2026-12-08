@@ -211,22 +211,29 @@ puis redéploiement). `/api/sante` indique `email_disponible`.
 - Le lien reçu ouvre `/reinitialiser`. Il expire après 60 minutes et ne sert qu'une fois : il porte une empreinte
   du mot de passe actuel, qui change dès qu'il est utilisé.
 - Changer de mot de passe ferme les autres sessions ouvertes sur le compte.
-
-### Changer son mot de passe
-
-- Page **Mon compte** (`/compte`, ou `/admin/compte` dans l'administration), accessible en cliquant sur son nom.
-- Le mot de passe actuel est demandé ; les erreurs comptent dans la limite des tentatives de connexion.
-- La session en cours reste ouverte (nouveau jeton), les autres sessions du compte sont fermées.
 - La réponse est la même, que l'adresse ait un compte ou non. Une seule demande par adresse et par minute
   (compteur en base, valable pour toutes les instances).
 - L'adresse du site vient de la configuration, jamais de l'en-tête `Host` de la requête : un lien piégé ne peut
   pas être fabriqué en changeant cet en-tête.
 
+### Mon compte
+
+Page `/compte` (menu *Mon compte* de l'espace client, ou clic sur son nom) ; `/admin/compte` dans l'administration.
+
+- **Mes informations** : nom et adresse e-mail. Changer d'adresse (l'identifiant de connexion) demande le mot de
+  passe ; une adresse déjà utilisée ou réservée aux administrateurs est refusée. L'adresse d'un administrateur se
+  change dans `METRE_ADMINS`, ses droits y étant attachés.
+- **Mon entreprise** : raison sociale, ICE (15 chiffres), adresse, ville, téléphone, reprises sur les factures et
+  visibles dans la fiche client de l'administration. Modifiables quel que soit l'état de l'abonnement.
+- **Mot de passe** : l'actuel est demandé ; la session en cours reste ouverte (nouveau jeton), les autres sessions
+  du compte sont fermées.
+- Les erreurs de mot de passe sur cette page comptent dans la limite des tentatives de connexion.
+
 ## Deux espaces : administration et clients
 
 Une seule page de connexion ; l'espace ouvert dépend du compte.
 
-- **Clients** : *Projets* et *Abonnement*, sous l'en-tête bleu nuit.
+- **Clients** : *Projets*, *Abonnement* et *Mon compte*, sous l'en-tête bleu nuit.
 - **Administrateurs** (`METRE_ADMINS`) : ils arrivent dans l'**administration de la plateforme** (`/admin`), avec sa
   barre latérale :
   - *Tableau de bord* : encaissements du mois, de l'année et des 12 derniers mois, revenu mensuel récurrent,

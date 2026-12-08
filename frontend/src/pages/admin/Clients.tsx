@@ -140,6 +140,15 @@ function Fiche({ id, catalogue, fermer }: { id: number; catalogue: ListeAdmin; f
                 <a className="avec-icone" href={`mailto:${d.utilisateur.email}`}><Enveloppe taille={16} />{d.utilisateur.email}</a>
               </p>
             )}
+            {d && (d.coordonnees.ice || d.coordonnees.telephone || d.coordonnees.adresse || d.coordonnees.ville) && (
+              <p className="muted coordonnees-fiche">
+                {d.coordonnees.ice && <span>ICE {d.coordonnees.ice}</span>}
+                {d.coordonnees.telephone && <a href={`tel:${d.coordonnees.telephone.replace(/\s/g, '')}`}>{d.coordonnees.telephone}</a>}
+                {(d.coordonnees.adresse || d.coordonnees.ville) && (
+                  <span>{[d.coordonnees.adresse, d.coordonnees.ville].filter(Boolean).join(', ')}</span>
+                )}
+              </p>
+            )}
           </div>
           <button className="btn btn-petit btn-carre" onClick={fermer} aria-label="Fermer"><Croix taille={18} /></button>
         </div>

@@ -27,7 +27,7 @@ LIEN_INVALIDE = 'Ce lien de réinitialisation est invalide ou a expiré. Demande
 INTERVALLE_DEMANDES = timedelta(minutes=1)     # au plus un e-mail par minute et par adresse
 
 
-def _out(u: Utilisateur) -> UtilisateurOut:
+def utilisateur_out(u: Utilisateur) -> UtilisateurOut:
     return UtilisateurOut(id=u.id, email=u.email, nom=u.nom, entreprise_id=u.entreprise_id,
                           entreprise=u.entreprise.nom, admin=get_settings().est_admin(u.email))
 
@@ -63,7 +63,7 @@ def connexion(data: Connexion, request: Request, db: DbSession):
 
 @router.get('/moi', response_model=UtilisateurOut)
 def moi(user: UtilisateurCourant):
-    return _out(user)
+    return utilisateur_out(user)
 
 
 @router.post('/mot-de-passe', response_model=Jeton)

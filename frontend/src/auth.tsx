@@ -12,6 +12,8 @@ interface Contexte {
   reinitialiser: (jetonLien: string, motDePasse: string) => Promise<void>
   /** Change le mot de passe ; la session continue avec le nouveau jeton, les autres sont fermées. */
   changerMotDePasse: (actuel: string, nouveau: string) => Promise<void>
+  /** Relit l'utilisateur connecté (après modification du nom, de l'adresse ou de l'entreprise). */
+  actualiser: () => Promise<void>
   deconnexion: () => void
 }
 
@@ -59,6 +61,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const r = await envoyer<{ access_token: string }>('POST', '/auth/reinitialiser', { jeton: jetonLien, mot_de_passe })
         await ouvrirSession(r.access_token)
       },
+      actualiser: async () => setUtilisateur(await get<Utilisateur>('/auth/moi')),
       changerMotDePasse: async (actuel, nouveau) => {
         const r = await envoyer<{ access_token: string }>('POST', '/auth/mot-de-passe', { actuel, nouveau })
         await ouvrirSession(r.access_token)

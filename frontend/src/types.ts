@@ -9,6 +9,19 @@ export interface Utilisateur {
   admin?: boolean
 }
 
+export interface Coordonnees {
+  nom: string
+  ice: string
+  adresse: string
+  ville: string
+  telephone: string
+}
+
+export interface Compte {
+  utilisateur: Utilisateur
+  entreprise: Coordonnees
+}
+
 export interface Sante {
   statut: string
   ocr_disponible: boolean
@@ -243,6 +256,7 @@ export interface EntrepriseAdmin {
   inscrite_le: string
   admin: boolean
   utilisateur: { nom: string; email: string } | null
+  coordonnees: Omit<Coordonnees, 'nom'>
   etat: EtatAbonnement
   dernier_paiement: Paiement | null
 }

@@ -3,7 +3,7 @@ import { Link, Navigate, NavLink, Route, Routes, useNavigate } from 'react-route
 import { get } from '../../api'
 import { useAuth } from '../../auth'
 import { initiales } from '../../format'
-import { Bascule, Bouclier, Cadenas, Personnes, Sortie, Tuiles } from '../../components/Icones'
+import { Bascule, Bouclier, Personnes, Profil, Sortie, Tuiles } from '../../components/Icones'
 import Logo from '../../components/Logo'
 import type { ListeAdmin } from '../../types'
 import MonCompte from '../MonCompte'
@@ -33,7 +33,7 @@ export default function EspaceAdmin() {
             <Personnes taille={20} /><span>Clients et abonnements</span>
             {aValider > 0 && <span className="compteur-nav" title={`${aValider} inscription(s) à valider`}>{aValider}</span>}
           </NavLink>
-          <NavLink to="/admin/compte"><Cadenas taille={20} /><span>Mon compte</span></NavLink>
+          <NavLink to="/admin/compte"><Profil taille={20} /><span>Mon compte</span></NavLink>
         </nav>
 
         <span className="espace" />
@@ -45,7 +45,7 @@ export default function EspaceAdmin() {
 
         <div className="admin-utilisateur">
           <span className="avatar" aria-hidden>{initiales(utilisateur.nom)}</span>
-          <Link to="/admin/compte" className="utilisateur-texte" title="Mon compte : changer mon mot de passe">
+          <Link to="/admin/compte" className="utilisateur-texte" title="Mon compte">
             <strong>{utilisateur.nom}</strong>
             <small>{utilisateur.email}</small>
           </Link>

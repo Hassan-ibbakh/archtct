@@ -2,7 +2,7 @@ import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from
 import { BandeauAbonnement } from './abonnement'
 import { useAuth } from './auth'
 import { initiales } from './format'
-import { Batiment, Bouclier, Dossier, Etiquette, Sortie } from './components/Icones'
+import { Batiment, Bouclier, Dossier, Etiquette, Profil, Sortie } from './components/Icones'
 import Logo from './components/Logo'
 import { Chargement } from './components/Ui'
 import AbonnementPage from './pages/Abonnement'
@@ -56,6 +56,7 @@ function EspaceClient() {
           <nav className="nav-barre" aria-label="Navigation principale">
             <NavLink to="/projets"><Dossier taille={18} /><span>Projets</span></NavLink>
             <NavLink to="/abonnement"><Etiquette taille={18} /><span>Abonnement</span></NavLink>
+            <NavLink to="/compte"><Profil taille={18} /><span>Mon compte</span></NavLink>
           </nav>
           <span className="espace" />
           {utilisateur.admin && (
@@ -63,7 +64,7 @@ function EspaceClient() {
               <Bouclier taille={18} /><span>Administration</span>
             </Link>
           )}
-          <NavLink to="/compte" className="utilisateur" title="Mon compte : changer mon mot de passe">
+          <NavLink to="/compte" className="utilisateur" title="Mon compte">
             <span className="avatar" aria-hidden>{initiales(utilisateur.nom)}</span>
             <span className="utilisateur-texte">
               <strong>{utilisateur.nom}</strong>

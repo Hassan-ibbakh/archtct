@@ -91,6 +91,20 @@ export const Tableau = ({ taille }: P) => (
 )
 
 /** Audit : document validé. */
+export const Profil = ({ taille }: P) => (
+  <Icone taille={taille}><circle cx="12" cy="8" r="3.6" /><path d="M5 20a7 7 0 0 1 14 0" /></Icone>
+)
+
+export const Repere = ({ taille }: P) => (
+  <Icone taille={taille}><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z" /><circle cx="12" cy="10" r="2.3" /></Icone>
+)
+
+export const Telephone = ({ taille }: P) => (
+  <Icone taille={taille}>
+    <path d="M5 4h3.2l1.6 4-2 1.3a11 11 0 0 0 4.9 4.9l1.3-2 4 1.6V17a2 2 0 0 1-2 2A15 15 0 0 1 3 6a2 2 0 0 1 2-2Z" />
+  </Icone>
+)
+
 export const Bouclier = ({ taille }: P) => (
   <Icone taille={taille}>
     <path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V6L12 3Z" /><path d="m8.8 12.2 2.3 2.3 4.3-4.6" />

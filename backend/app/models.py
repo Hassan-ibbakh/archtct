@@ -21,6 +21,11 @@ class Entreprise(Base):
     # Bordereau des prix unitaires de l'entreprise : {poste: prix en DH}. Aucun prix prérempli.
     bpu: Mapped[dict] = mapped_column(JSON, default=dict)
     cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=maintenant)
+    # Coordonnées saisies par le client (« Mon compte »), reprises sur les factures.
+    ice: Mapped[str] = mapped_column(String(20), default='', server_default='')
+    adresse: Mapped[str] = mapped_column(String(300), default='', server_default='')
+    ville: Mapped[str] = mapped_column(String(100), default='', server_default='')
+    telephone: Mapped[str] = mapped_column(String(30), default='', server_default='')
 
     utilisateurs: Mapped[list[Utilisateur]] = relationship(back_populates='entreprise')
     abonnement: Mapped[Abonnement | None] = relationship(back_populates='entreprise', uselist=False,

@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from app.config import BACKEND_DIR, get_settings
 from app.database import engine, preparer_base
 from app.erreurs import erreurs_de_validation
-from app.routers import abonnements, auth, chiffrage, projets, referentiel
+from app.routers import abonnements, auth, chiffrage, compte, projets, referentiel
 from app.services import analyse
 
 log = logging.getLogger('metre')
@@ -74,7 +74,7 @@ async def entetes_de_securite(request: Request, call_next):
         reponse.headers.setdefault('Content-Security-Policy', CSP)
     return reponse
 
-for r in (auth.router, referentiel.router, projets.router, chiffrage.router, abonnements.router,
+for r in (auth.router, compte.router, referentiel.router, projets.router, chiffrage.router, abonnements.router,
           abonnements.admin):
     app.include_router(r, prefix='/api')
 

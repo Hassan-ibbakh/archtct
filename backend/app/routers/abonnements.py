@@ -69,6 +69,8 @@ def _resume(db: DbSession, ent: Entreprise) -> dict:
             # Entreprise d'un administrateur : pas d'abonnement à gérer, hors indicateurs.
             'admin': any(get_settings().est_admin(x.email) for x in ent.utilisateurs),
             'utilisateur': {'nom': u.nom, 'email': u.email} if u else None,
+            'coordonnees': {'ice': ent.ice or '', 'adresse': ent.adresse or '', 'ville': ent.ville or '',
+                            'telephone': ent.telephone or ''},
             'etat': service.etat(db, ent),
             'dernier_paiement': _paiement(dernier) if dernier else None}
 

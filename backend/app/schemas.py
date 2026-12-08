@@ -62,6 +62,56 @@ class ChangementMotDePasse(BaseModel):
     _v_mdp = field_validator('nouveau')(_mot_de_passe)
 
 
+_TELEPHONE = re.compile(r'^[0-9+().\-\s]{6,30}$')
+
+
+class ProfilMaj(BaseModel):
+    nom: str = Field(min_length=1, max_length=200)
+    email: str
+    mot_de_passe: str = Field(default='', max_length=200)   # exigé seulement si l'adresse change
+
+    _v_email = field_validator('email')(_email)
+
+    @field_validator('nom')
+    @classmethod
+    def _nom(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError('obligatoire')
+        return v.strip()
+
+
+class Coordonnees(BaseModel):
+    nom: str = Field(min_length=1, max_length=200)
+    ice: str = ''
+    adresse: str = Field(default='', max_length=300)
+    ville: str = Field(default='', max_length=100)
+    telephone: str = ''
+
+    @field_validator('nom', 'adresse', 'ville')
+    @classmethod
+    def _texte(cls, v: str, info) -> str:
+        v = ' '.join(v.split())
+        if info.field_name == 'nom' and not v:
+            raise ValueError('obligatoire')
+        return v
+
+    @field_validator('ice')
+    @classmethod
+    def _ice(cls, v: str) -> str:
+        v = ''.join(v.split())
+        if v and not (v.isdigit() and len(v) == 15):
+            raise ValueError('15 chiffres')
+        return v
+
+    @field_validator('telephone')
+    @classmethod
+    def _telephone(cls, v: str) -> str:
+        v = ' '.join(v.split())
+        if v and not _TELEPHONE.fullmatch(v):
+            raise ValueError('numéro invalide')
+        return v
+
+
 class Jeton(BaseModel):
     access_token: str
     token_type: str = 'bearer'
@@ -75,6 +125,11 @@ class UtilisateurOut(BaseModel):
     entreprise_id: int
     entreprise: str
     admin: bool = False
+
+
+class CompteOut(BaseModel):
+    utilisateur: UtilisateurOut
+    entreprise: Coordonnees
 
 
 class ProjetIn(BaseModel):

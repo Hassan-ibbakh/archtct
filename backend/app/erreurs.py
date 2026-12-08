@@ -12,7 +12,8 @@ LIBELLES = {
     'mode': 'Mode de paiement', 'date_paiement': 'Date de réception', 'reference': 'Référence',
     'numero_facture': 'N° de facture', 'motif': 'Motif', 'fichiers': 'Fichiers', 'taille': 'Taille',
     'chemin': 'Fichier', 'prix': 'Prix', 'page': 'Page', 'largeur': 'Largeur',
-    'actuel': 'Mot de passe actuel', 'nouveau': 'Nouveau mot de passe',
+    'actuel': 'Mot de passe actuel', 'nouveau': 'Nouveau mot de passe', 'ice': 'ICE', 'adresse': 'Adresse',
+    'ville': 'Ville', 'telephone': 'Téléphone',
 }
 _EMPLACEMENTS = {'body', 'query', 'path', 'header', 'cookie'}
 

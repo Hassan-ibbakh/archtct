@@ -40,11 +40,19 @@ def test_migrations_conformes_aux_modeles(base_temporaire):
 
 
 def test_base_anterieure_a_alembic(base_temporaire):
-    """Base créée par create_all sans la table « tentatives » : marquée 0001 puis mise à jour."""
+    """Base créée par create_all avant Alembic (schéma 0001 : ni « tentatives » ni coordonnées des entreprises) :
+    marquée 0001 puis mise à jour."""
     moteur = base_temporaire('ancienne.db')
-    Base.metadata.create_all(moteur, tables=[t for t in Base.metadata.sorted_tables if t.name != 'tentatives'])
+    with moteur.begin() as c:
+        c.exec_driver_sql("CREATE TABLE entreprises (id INTEGER PRIMARY KEY, nom VARCHAR(200) NOT NULL, "
+                          "bpu JSON NOT NULL, cree_le DATETIME NOT NULL)")
+        c.exec_driver_sql("INSERT INTO entreprises VALUES (1, 'BTP Ancienne', '{}', '2025-01-01 00:00:00')")
+    Base.metadata.create_all(moteur, tables=[t for t in Base.metadata.sorted_tables
+                                             if t.name not in ('tentatives', 'entreprises')])
     database.preparer_base()
     with moteur.connect() as c:
         assert 'tentatives' in inspect(c).get_table_names()
-        assert MigrationContext.configure(c).get_current_revision() == '0002'
+        assert {'ice', 'adresse', 'ville', 'telephone'} <= {col['name'] for col in inspect(c).get_columns('entreprises')}
+        assert c.exec_driver_sql('SELECT nom, ice FROM entreprises').all() == [('BTP Ancienne', '')]
+        assert MigrationContext.configure(c).get_current_revision() == '0003'
     database.preparer_base()      # deuxième démarrage : rien à faire

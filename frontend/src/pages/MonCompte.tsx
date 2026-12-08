@@ -1,39 +1,154 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { envoyer, get } from '../api'
 import { useAuth } from '../auth'
 import { initiales } from '../format'
 import { Champ } from '../components/Champ'
-import { Batiment, Bouclier, Cadenas, Coche, Enveloppe, Oeil } from '../components/Icones'
-import { EnTeteSection, EnTetePage } from '../components/Ui'
+import { Batiment, Bouclier, Cadenas, Coche, Enveloppe, Etiquette, Oeil, Profil, Repere, Telephone } from '../components/Icones'
+import { Chargement, EnTeteSection, EnTetePage } from '../components/Ui'
+import type { Compte, Coordonnees } from '../types'
 
-/** Page « Mon compte » : informations du compte et changement du mot de passe (espace client et administration). */
+/**
+ * Page « Mon compte » (espace client et administration) : informations personnelles, coordonnées de
+ * l'entreprise et mot de passe.
+ */
 export default function MonCompte() {
-  const { utilisateur } = useAuth()
-  if (!utilisateur) return null
+  const compte = useQuery({ queryKey: ['compte'], queryFn: () => get<Compte>('/compte') })
+  if (compte.isLoading) return <Chargement texte="Chargement de votre compte…" />
+  if (compte.error || !compte.data) return <div className="alerte alerte-erreur">{(compte.error as Error)?.message}</div>
   return (
     <div className="pile">
       <EnTetePage surtitre="Mon compte" titre="Mon compte">
-        Vos informations de connexion et votre mot de passe.
+        Vos informations personnelles, les coordonnées de votre entreprise et votre mot de passe.
       </EnTetePage>
       <div className="grille-compte">
-        <section className="carte">
-          <div className="identite">
-            <span className="avatar avatar-grand" aria-hidden>{initiales(utilisateur.nom)}</span>
-            <div>
-              <strong>{utilisateur.nom}</strong>
-              {utilisateur.admin && <span className="badge badge-admin"><Bouclier taille={14} />Administrateur</span>}
-            </div>
-          </div>
-          <dl className="infos-compte">
-            <dt><Enveloppe taille={18} />Adresse e-mail</dt>
-            <dd>{utilisateur.email}</dd>
-            <dt><Batiment taille={18} />Entreprise</dt>
-            <dd>{utilisateur.entreprise}</dd>
-          </dl>
-          <p className="muted petit">Pour changer d'adresse e-mail ou de nom d'entreprise, contactez M2N Link Solutions.</p>
-        </section>
+        <MesInformations />
         <ChangerMotDePasse />
+        <MonEntreprise depart={compte.data.entreprise} />
       </div>
     </div>
+  )
+}
+
+/** Message de réussite ou d'erreur sous un formulaire. */
+function Retour({ erreur, reussite }: { erreur: string; reussite: string }) {
+  if (erreur) return <div className="alerte alerte-erreur" role="alert">{erreur}</div>
+  if (reussite) return <div className="alerte alerte-ok" role="status"><Coche taille={18} /> {reussite}</div>
+  return null
+}
+
+function BoutonEnregistrer({ envoi, children }: { envoi: boolean; children: ReactNode }) {
+  return (
+    <div>
+      <button className="btn btn-primaire" disabled={envoi}>{envoi ? 'Enregistrement…' : children}</button>
+    </div>
+  )
+}
+
+function MesInformations() {
+  const { utilisateur, actualiser } = useAuth()
+  const qc = useQueryClient()
+  const [nom, setNom] = useState(utilisateur?.nom ?? '')
+  const [email, setEmail] = useState(utilisateur?.email ?? '')
+  const [mdp, setMdp] = useState('')
+  const [reussite, setReussite] = useState('')
+  const maj = useMutation({
+    mutationFn: () => envoyer('PUT', '/compte/profil', { nom, email, mot_de_passe: mdp }),
+    onSuccess: async () => {
+      setMdp('')
+      setReussite('Informations enregistrées.')
+      await actualiser()
+      qc.invalidateQueries({ queryKey: ['compte'] })
+    },
+    onError: () => setReussite(''),
+  })
+  if (!utilisateur) return null
+  const adresseChangee = email.trim().toLowerCase() !== utilisateur.email
+
+  function valider(e: FormEvent) {
+    e.preventDefault()
+    setReussite('')
+    maj.mutate()
+  }
+
+  return (
+    <section className="carte">
+      <div className="identite">
+        <span className="avatar avatar-grand" aria-hidden>{initiales(utilisateur.nom)}</span>
+        <div>
+          <h3>Mes informations</h3>
+          {utilisateur.admin
+            ? <span className="badge badge-admin"><Bouclier taille={14} />Administrateur</span>
+            : <span className="muted petit">Votre nom et votre adresse de connexion.</span>}
+        </div>
+      </div>
+      <form className="formulaire-compte" onSubmit={valider}>
+        <Champ libelle="Nom et prénom" icone={<Profil />} required maxLength={200} value={nom}
+          onChange={(e) => setNom(e.target.value)} autoComplete="name" />
+        <Champ libelle="Adresse e-mail" icone={<Enveloppe />} required type="email" maxLength={254} value={email}
+          onChange={(e) => setEmail(e.target.value)} autoComplete="email" disabled={utilisateur.admin} />
+        {utilisateur.admin && (
+          <p className="muted petit">L'adresse d'un administrateur se change dans la configuration du serveur.</p>
+        )}
+        {adresseChangee && (
+          <>
+            <p className="muted petit">C'est avec cette nouvelle adresse que vous vous connecterez. Confirmez avec votre mot de passe.</p>
+            <Champ libelle="Mot de passe actuel" icone={<Cadenas />} required type="password" value={mdp}
+              onChange={(e) => setMdp(e.target.value)} autoComplete="current-password" />
+          </>
+        )}
+        <Retour erreur={maj.error ? (maj.error as Error).message : ''} reussite={reussite} />
+        <BoutonEnregistrer envoi={maj.isPending}>Enregistrer</BoutonEnregistrer>
+      </form>
+    </section>
+  )
+}
+
+function MonEntreprise({ depart }: { depart: Coordonnees }) {
+  const { actualiser } = useAuth()
+  const qc = useQueryClient()
+  const [c, setC] = useState<Coordonnees>(depart)
+  const [reussite, setReussite] = useState('')
+  const champ = (cle: keyof Coordonnees) => ({
+    value: c[cle],
+    onChange: (e: { target: { value: string } }) => setC({ ...c, [cle]: e.target.value }),
+  })
+  const maj = useMutation({
+    mutationFn: () => envoyer<Coordonnees>('PUT', '/compte/entreprise', c),
+    onSuccess: async (enregistrees) => {
+      setC(enregistrees)
+      setReussite('Coordonnées enregistrées.')
+      await actualiser()
+      qc.invalidateQueries({ queryKey: ['compte'] })
+    },
+    onError: () => setReussite(''),
+  })
+
+  function valider(e: FormEvent) {
+    e.preventDefault()
+    setReussite('')
+    maj.mutate()
+  }
+
+  return (
+    <section className="carte carte-large">
+      <EnTeteSection icone={<Batiment />} titre="Mon entreprise"
+        sousTitre="Ces coordonnées figurent sur vos factures d'abonnement." />
+      <form className="formulaire-compte formulaire-large" onSubmit={valider}>
+        <div className="grille-2">
+          <Champ libelle="Raison sociale" icone={<Batiment />} required maxLength={200} {...champ('nom')}
+            autoComplete="organization" />
+          <Champ libelle="ICE" icone={<Etiquette />} inputMode="numeric" maxLength={20} {...champ('ice')}
+            placeholder="15 chiffres" />
+          <Champ libelle="Adresse" icone={<Repere />} maxLength={300} {...champ('adresse')} autoComplete="street-address" />
+          <Champ libelle="Ville" icone={<Repere />} maxLength={100} {...champ('ville')} autoComplete="address-level2" />
+          <Champ libelle="Téléphone" icone={<Telephone />} type="tel" maxLength={30} {...champ('telephone')}
+            autoComplete="tel" placeholder="+212 6 12 34 56 78" />
+        </div>
+        <Retour erreur={maj.error ? (maj.error as Error).message : ''} reussite={reussite} />
+        <BoutonEnregistrer envoi={maj.isPending}>Enregistrer les coordonnées</BoutonEnregistrer>
+      </form>
+    </section>
   )
 }
 
@@ -44,13 +159,13 @@ function ChangerMotDePasse() {
   const [confirmation, setConfirmation] = useState('')
   const [voir, setVoir] = useState(false)
   const [erreur, setErreur] = useState('')
-  const [reussi, setReussi] = useState(false)
+  const [reussite, setReussite] = useState('')
   const [envoi, setEnvoi] = useState(false)
 
   async function valider(e: FormEvent) {
     e.preventDefault()
     setErreur('')
-    setReussi(false)
+    setReussite('')
     if (nouveau !== confirmation) {
       setErreur('Les deux nouveaux mots de passe ne sont pas identiques.')
       return
@@ -66,7 +181,7 @@ function ChangerMotDePasse() {
       setNouveau('')
       setConfirmation('')
       setVoir(false)
-      setReussi(true)
+      setReussite('Mot de passe modifié. Utilisez-le à votre prochaine connexion.')
     } catch (err) {
       setErreur((err as Error).message)
     } finally {
@@ -93,17 +208,8 @@ function ChangerMotDePasse() {
           onChange={(e) => setNouveau(e.target.value)} autoComplete="new-password" placeholder="8 caractères minimum" />
         <Champ libelle="Confirmez le nouveau mot de passe" icone={<Cadenas />} required minLength={8} type={type}
           value={confirmation} onChange={(e) => setConfirmation(e.target.value)} autoComplete="new-password" />
-        {erreur && <div className="alerte alerte-erreur" role="alert">{erreur}</div>}
-        {reussi && (
-          <div className="alerte alerte-ok" role="status">
-            <Coche taille={18} /> Mot de passe modifié. Utilisez-le à votre prochaine connexion.
-          </div>
-        )}
-        <div>
-          <button className="btn btn-primaire" disabled={envoi}>
-            {envoi ? 'Enregistrement…' : 'Enregistrer le nouveau mot de passe'}
-          </button>
-        </div>
+        <Retour erreur={erreur} reussite={reussite} />
+        <BoutonEnregistrer envoi={envoi}>Enregistrer le nouveau mot de passe</BoutonEnregistrer>
       </form>
     </section>
   )

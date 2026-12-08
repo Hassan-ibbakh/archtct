@@ -30,8 +30,9 @@ exemples/*
 
 .vercel
 
-# Secrets Supabase
+# Secrets (Supabase, envoi des e-mails)
 .env.supabase
+.env.smtp
 
 # OCR embarqué au build Vercel
 backend/ocr/
